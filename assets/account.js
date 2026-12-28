@@ -22,7 +22,7 @@ function authPage(msg = '') {
   <div role="alert">${msg ? `<div class="fb no" style="margin:0">${esc(msg)}</div>` : ''}</div>
   <button class="btn">${up ? 'יצירת חשבון' : 'כניסה'}</button>
   <button type="button" class="link" data-acc="mode">${up ? 'יש לי כבר חשבון' : 'אין לי חשבון, להרשמה'}</button>
-  <p class="dim small">${up ? 'האתר שומר את שם המשתמש ואת ההתקדמות שלך. מנהל האתר יכול לראות את כל מה שנשמר: תשובות, קוד שכתבת, ציוני סימולציות ומשימות. את הסיסמה הוא לא רואה.' : 'שכחת סיסמה? מנהל האתר יכול לאפס אותה.'}</p></form>`;
+  <p class="dim small">${up ? 'האתר שומר את שם המשתמש ואת ההתקדמות שלך. מנהל האתר יכול לראות את כל מה שנשמר: תשובות, קוד שכתבת, ציונים, משימות, מתי נכנסת ואילו שיעורים פתחת. את הסיסמה הוא לא רואה.' : 'שכחת סיסמה? מנהל האתר יכול לאפס אותה.'}</p></form>`;
 }
 async function submitAuth(f) {
   const b = $('.btn', f), u = f.u.value.trim().toLowerCase(), cred = { email: `${u}@${DOMAIN}`, password: f.p.value };
@@ -34,7 +34,8 @@ async function submitAuth(f) {
   } catch (e) { b.disabled = false; $('[role=alert]', f).innerHTML = `<div class="fb no" style="margin:0">${esc(errText(e))}</div>`; }
 }
 const cacheKey = id => 'pyexam.v1.' + id;
-const merge = (a, b) => { const o = Object.assign(blank(), a); for (const k of ['lesson', 'q', 'code', 'tasks', 'sims', 'log']) o[k] = { ...(a[k] || {}), ...(b[k] || {}) }; o.theme = b.theme || a.theme || null; return o; };
+const merge = (a, b) => { const o = Object.assign(blank(), a); for (const k of ['lesson', 'q', 'code', 'tasks', 'sims', 'log', 'grades']) o[k] = { ...(a[k] || {}), ...(b[k] || {}) }; for (const k of ['visits', 'views']) { o[k] = { ...(a[k] || {}) }; for (const [x, n] of Object.entries(b[k] || {})) o[k][x] = Math.max(o[k][x] || 0, n); }
+  o.last = Math.max(a.last || 0, b.last || 0); o.bell = [a.bell, b.bell].filter(Boolean).sort((x, y) => Date.parse(x) - Date.parse(y)).pop(); o.theme = b.theme || a.theme || null; return o; };
 async function enter(user, fresh) {
   let prof, rows, prog, cached = null;
   try { cached = JSON.parse(localStorage.getItem(cacheKey(user.id))); } catch (e) { /* מטמון פגום */ }
@@ -56,14 +57,14 @@ async function enter(user, fresh) {
   if (cached && cached.dirty) dirty = true;
   applyContent(rows);
   if (S.theme) document.documentElement.dataset.theme = S.theme;
-  document.body.classList.remove('out'); quiz = null;
+  document.body.classList.remove('out'); quiz = null; regs = null; opened.clear(); visit(fresh);
   keep(); if (dirty) queueSync(0);
-  // אחרי התחברות תמיד בוחרים קורס. ברענון נשארים איפה שהיינו
-  if (fresh || !location.hash) history.replaceState(null, '', '#/courses');
-  go(() => render(true));
+  // מי שנרשם עכשיו נכנס ישר לקורס. אחרי התחברות בוחרים קורס. ברענון נשארים איפה שהיינו
+  if (fresh || !location.hash) history.replaceState(null, '', fresh && authMode === 'up' ? '#/' : '#/courses');
+  go(() => render(true)); checkRegs();
 }
 function keep() { try { localStorage.setItem(cacheKey(me.id), JSON.stringify({ S, dirty, me: { id: me.id, username: me.username, role: me.role }, rows: me.rows })); saveOk = true; } catch (e) { saveOk = false; } }
-function cloudSave() { dirty = true; keep(); queueSync(1500); }
+function cloudSave() { S.last = Date.now(); dirty = true; keep(); queueSync(1500); }
 function queueSync(ms) { clearTimeout(syncT); syncT = setTimeout(sync, ms); }
 async function sync() {
   if (!me || !dirty) return true;
@@ -83,7 +84,7 @@ async function sync() {
 function setSync(t) { syncMsg = t; const e = $('#sync'); if (e) e.textContent = t; }
 async function logout() {
   if (!await sync() && !confirm('חלק מההתקדמות עוד לא נשמר בענן. היא תישאר במכשיר הזה עד הכניסה הבאה. לצאת?')) return;
-  clearTimeout(syncT); const id = me.id, clean = !dirty; me = null;
+  clearTimeout(syncT); const id = me.id, clean = !dirty; me = null; regs = null; bellbox.hidePopover(); toastBox.innerHTML = '';
   if (clean) localStorage.removeItem(cacheKey(id));
   await db.auth.signOut({ scope: 'local' }); S = blank(); dirty = false; syncMsg = ''; authMode = 'in'; history.replaceState(null, '', '#/'); authPage();
 }
@@ -99,31 +100,28 @@ async function putContent(key, value) {
   applyContent(me.rows); keep(); quiz = null;
 }
 
-/* ---------- קובץ הקורס ---------- */
-function noCourse() {
-  const adm = me && me.role === 'admin';
-  main.innerHTML = `<div class="head"><div><h1>${adm ? 'נשאר להעלות את תוכן הקורס' : 'התוכן עוד לא הועלה'}</h1><p>${adm ? 'בחרו את הקובץ data.js מתיקיית assets במחשב שלכם. הוא יישמר במסד הנתונים, וייפתח רק למי שמחובר.' : 'נסו שוב מאוחר יותר.'}</p></div></div>${adm ? courseForm() : ''}<button class="btn alt" style="margin-top:1.5rem" data-acc="out">יציאה</button>`;
-}
-const courseForm = () => `<div class="auth flat"><button class="btn alt" data-acc="course">העלאת קובץ הקורס</button><div role="alert" id="cmsg"></div></div>`;
-function uploadCourse() {
-  const f = document.createElement('input'); f.type = 'file'; f.accept = '.js,.json';
-  f.onchange = async () => {
-    const say = (t, g) => { $('#cmsg').innerHTML = `<div class="fb ${g ? 'ok' : 'no'}" style="margin:0">${esc(t)}</div>`; };
-    try {
-      let c; try { c = JSON.parse((await f.files[0].text()).replace(/^\s*window\.COURSE\s*=\s*/, '').replace(/;\s*$/, '')); } catch (e) { c = null; }
-      if (!c || !['topics', 'exams', 'plan', 'events', 'phases'].every(k => Array.isArray(c[k])) || !c.harness) return say('זה לא קובץ קורס תקין. בחרו את data.js מתיקיית assets.');
-      await putContent('course', c); render(true);
-      if ($('#cmsg')) say('קובץ הקורס עודכן', true);
-    } catch (e) { say(errText(e)); }
-  };
-  f.click();
+/* ---------- הקורס עוד לא נטען ----------
+   התוכן מגיע מהענן לכל משתמש מחובר. אם הוא לא הגיע, מנסים שוב לבד. אף אחד לא מעלה קבצים. */
+async function noCourse(tries = 3) {
+  const say = (h, p, b = '') => { main.innerHTML = `<div class="head"><div><h1>${h}</h1><p>${p}</p></div></div><div class="row">${b}<button class="btn alt" data-acc="out">יציאה</button></div>`; };
+  say('טוען את הקורס', 'זה לוקח רגע.');
+  const id = me && me.id;
+  for (let i = 0; i < tries && me && me.id === id; i++) {
+    const r = await db.from('content').select('key,value');
+    if (!me || me.id !== id) return;
+    if (!r.error && r.data.length) { me.rows = r.data; applyContent(me.rows); visit(); keep(); return render(true); }
+    await new Promise(f => setTimeout(f, 1200));
+  }
+  if (me && me.id === id) say('הקורס לא נטען', 'בדקו את החיבור לאינטרנט ונסו שוב.', '<button class="btn" data-acc="retry">ניסיון נוסף</button>');
 }
 
 /* ---------- החשבון שלי ---------- */
 function accountPage() {
   if (!me) return homePage();
   main.innerHTML = `<div class="head"><div><h1>החשבון שלי</h1><p>מחובר/ת בשם <bdi>${esc(me.username)}</bdi>. <span id="sync">${esc(syncMsg)}</span></p></div><button class="btn alt" data-acc="out">יציאה</button></div>
-  <form class="auth flat" id="pw"><h2>שינוי סיסמה</h2><label>סיסמה חדשה<input name="p" type="password" dir="ltr" minlength="8" required autocomplete="new-password"></label><div role="alert"></div><button class="btn">שמירת הסיסמה</button></form>
+  ${summary()}
+  <p class="dim small" style="margin-top:2rem">מנהל האתר רואה את הנתונים האלה, וגם מתי נכנסת ואילו שיעורים פתחת.</p>
+  <form class="auth flat" id="pw" style="margin-top:3rem"><h2>שינוי סיסמה</h2><label>סיסמה חדשה<input name="p" type="password" dir="ltr" minlength="8" required autocomplete="new-password"></label><div role="alert"></div><button class="btn">שמירת הסיסמה</button></form>
   <section><h2>תצוגה</h2><div class="row">${themeBtn().replace('<button', '<button class="btn alt"')}</div></section>
   <section><h2>העברת התקדמות בקובץ</h2><p class="dim" style="margin-bottom:1rem">לא חובה. ההתקדמות נשמרת לבד בחשבון. שימושי רק למי שצבר התקדמות לפני שהיו חשבונות.</p><div class="row">${backup().replace(/<button/g, '<button class="btn alt"')}</div></section>`;
 }
@@ -133,9 +131,10 @@ const field = (l, n, v, a = '') => `<label>${l}<input name="${n}" value="${esc(v
 const alertIn = (el, t, good) => { const b = $('[role=alert]', el); if (b) b.innerHTML = `<div class="fb ${good ? 'ok' : 'no'}" style="margin:0">${esc(t)}</div>`; };
 async function adminPage(tab = 'users', arg) {
   if (!me || me.role !== 'admin') { main.innerHTML = '<h1>העמוד הזה פתוח רק למנהל האתר</h1>'; return; }
-  main.innerHTML = `<div class="head"><div><h1>ניהול משתמשים</h1><p>לחיצה על שם משתמש מציגה את כל מה ששמור עליו.</p></div></div><div id="tab"></div>`;
+  main.innerHTML = `<div class="head"><div><h1>ניהול משתמשים</h1><p>לחיצה על שם משתמש מציגה את כל מה ששמור עליו.</p></div></div><nav class="tabs" aria-label="חלקי הניהול">${[['users', 'משתמשים', '#/admin'], ['stats', 'סטטיסטיקה', '#/admin/stats']].map(([k, n, h]) => `<a href="${h}" ${k === (tab === 'stats' ? 'stats' : 'users') ? 'aria-current="page"><i></i' : ''}>${n}</a>`).join('')}</nav><div id="tab"></div>`;
   if (tab === 'user') return userPage(arg);
   const box = $('#tab');
+  if (tab === 'stats') return statsPage(box);
   box.innerHTML = '<p class="dim">טוען משתמשים…</p>';
   try {
     const [us, st] = (await Promise.all([db.rpc('admin_users'), db.from('settings').select('invite_code').single()])).map(ok);
@@ -152,16 +151,9 @@ async function userPage(id) {
     const [u, p] = (await Promise.all([db.from('profiles').select('username,role,blocked,created_at').eq('id', id).maybeSingle(), db.from('progress').select('data,updated_at').eq('user_id', id).maybeSingle()])).map(ok);
     if (!box.isConnected) return;
     if (!u) { box.innerHTML = '<p>המשתמש לא נמצא.</p>'; return; }
-    const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, raw = obj(p && p.data), X = blank();
-    for (const k of ['lesson', 'q', 'code', 'tasks', 'sims']) X[k] = obj(raw[k]);
-    const mine = S; let per, tot; S = X;
-    try { per = D.topics.map(t => [t, mastery(t), parts(t)]); tot = overall(); } finally { S = mine; }
-    const wrong = Object.keys(X.q).filter(k => QS[k] && obj(X.q[k]).s === 0), codes = Object.keys(X.code).filter(k => CS[k] && (obj(X.code[k]).draft || obj(X.code[k]).pass)), all = D.plan.flatMap(d => d.tasks), sims = D.exams.map(e => [e, obj(obj(X.sims[e.id]).scores)]).filter(([, s]) => Object.keys(s).length);
-    const num = s => sum(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Number(v) || 0])));
-    box.innerHTML = `<a class="crumb" href="#/admin">${ico('right')}כל המשתמשים</a><div class="map-top"><h2><bdi>${esc(u.username)}</bdi></h2><b class="num">${pct(tot)}</b><span>נקודות שליטה, ${Object.keys(X.q).filter(k => QS[k]).length} שאלות נענו, ${all.filter(k => X.tasks[k.id]).length} מתוך ${all.length} משימות. ${p ? 'פעילות אחרונה: ' + new Date(p.updated_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : 'עוד לא נשמרה פעילות'}</span></div>
-    <section><h2>לפי נושא</h2><div class="scroll score"><table><thead><tr>${['נושא', 'שליטה', 'שיעור', 'בוחן', 'קוד'].map(h => `<th style="text-align:start">${h}</th>`).join('')}</tr></thead><tbody>${per.map(([t, m, q]) => `<tr><th>${bidi(t.name)}</th><td>${pct(m)}%</td><td>${q.lesson ? 'נלמד' : ''}</td><td>${pct(q.quiz)}%</td><td>${pct(q.code)}%</td></tr>`).join('')}</tbody></table></div></section>
+    const X = clean(p && p.data), wrong = Object.keys(X.q).filter(k => QS[k] && obj(X.q[k]).s === 0), codes = Object.keys(X.code).filter(k => CS[k] && (obj(X.code[k]).draft || obj(X.code[k]).pass));
+    box.innerHTML = `<a class="crumb" href="#/admin">${ico('right')}כל המשתמשים</a><h2><bdi>${esc(u.username)}</bdi></h2><p class="dim" style="margin-bottom:1.25rem">${p ? 'פעילות אחרונה: ' + new Date(p.updated_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : 'עוד לא נשמרה פעילות'}</p>${as(X, summary)}
     <section><h2>שאלות שהתשובה האחרונה עליהן שגויה</h2>${wrong.length ? `<ul class="list">${wrong.map(k => `<li style="padding:.625rem 0">${inline(QS[k].q)} <span class="dim small">${bidi(T[QS[k].topic].name)}</span>${QS[k].code ? `<br><code>${esc(QS[k].code.split('\n')[0])}</code>` : ''}</li>`).join('')}</ul>` : '<p class="dim">אין.</p>'}</section>
-    <section><h2>סימולציות</h2>${sims.length ? `<ul class="list">${sims.map(([e, s]) => `<li style="padding:.625rem 0">${bidi(e.name)}: ${num(s)} מתוך ${e.total}</li>`).join('')}</ul>` : '<p class="dim">אין ציונים.</p>'}</section>
     <section><h2>קוד שנכתב</h2>${codes.length ? codes.map(k => { const c = obj(X.code[k]); return `<details class="ex"><summary>${ico('left', 'ch')}${bidi(CS[k].title)}${c.pass ? `<span class="tag good end">${c.pass === 'help' ? 'נפתר אחרי הצצה' : 'נפתר'}</span>` : ''}</summary>${c.draft ? pre(String(c.draft)) : '<p class="dim">אין טיוטה שמורה.</p>'}</details>`; }).join('') : '<p class="dim">עוד לא נכתב קוד.</p>'}</section>`;
   } catch (e) { box.innerHTML = `<div class="fb no">${esc(errText(e))}</div>`; }
 }
@@ -196,7 +188,7 @@ document.addEventListener('click', ev => {
   if (b.dataset.user) return userAction(b);
   if (a === 'mode') { authMode = authMode === 'in' ? 'up' : 'in'; authPage(); $('[name=u]').focus(); }
   else if (a === 'out') logout();
-  else if (a === 'course') uploadCourse();
+  else if (a === 'retry') noCourse();
 });
 addEventListener('online', () => sync());
 document.addEventListener('visibilitychange', () => { if (document.hidden) sync(); });

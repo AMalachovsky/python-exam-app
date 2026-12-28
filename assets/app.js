@@ -17,7 +17,7 @@ const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/';
 
 /* ---------- שמירה ---------- */
 const KEY = 'pyexam.v1';
-const blank = () => ({ lesson: {}, q: {}, code: {}, tasks: {}, sims: {}, log: {}, theme: null });
+const blank = () => ({ lesson: {}, q: {}, code: {}, tasks: {}, sims: {}, log: {}, visits: {}, views: {}, grades: {}, theme: null });
 let S = blank(), saveOk = true;
 try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { saveOk = false; }
 function save() {
@@ -78,7 +78,7 @@ function hl(code) {
 }
 const pre = c => `<pre tabindex="0"><code style="all:unset">${hl(c)}</code></pre>`;
 function md(src) {
-  let out = '', list = [], para = [], m;
+  let out = '', list = [], para = [], toc = [], sol = false, m;
   const flush = () => {
     if (list.length) out += `<ul>${list.map(l => `<li>${inline(l)}</li>`).join('')}</ul>`;
     if (para.length) out += `<p>${inline(para.join(' '))}</p>`;
@@ -87,21 +87,26 @@ function md(src) {
   const lines = src.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
-    if (l.startsWith('```')) { flush(); const b = []; while (++i < lines.length && !lines[i].startsWith('```')) b.push(lines[i]); out += pre(b.join('\n')); }
-    else if ((m = l.match(/^## (.*)/))) { flush(); out += `<h2>${inline(m[1])}</h2>`; }
+    if (l.startsWith('```')) { flush(); const b = [], res = l === '```out'; while (++i < lines.length && !lines[i].startsWith('```')) b.push(lines[i]); out += res ? `<pre class="out" aria-label="פלט">${esc(b.join('\n'))}</pre>` : pre(b.join('\n')); }
+    else if ((m = l.match(/^## (.*)/))) {
+      flush(); if (sol) out += '</details>';
+      // פתרון נשאר סגור עד שמבקשים לראות אותו
+      sol = m[1].startsWith('פתרון'); const h = `<h2 id="s${toc.length}">${inline(m[1])}</h2>`; toc.push(m[1]);
+      out += sol ? `<details class="ex solved"><summary>${ico('left', 'ch')}${h}</summary>` : h;
+    }
     else if (l.startsWith('! ')) { flush(); out += `<div class="warn">${ico('alert')}<div>${inline(l.slice(2))}</div></div>`; }
     else if (l.startsWith('> ')) { flush(); out += `<p class="formula">${inline(l.slice(2))}</p>`; }
     else if (l.startsWith('- ')) { if (para.length) flush(); list.push(l.slice(2)); }
     else if (!l.trim()) flush();
     else { if (list.length) flush(); para.push(l); }
   }
-  flush();
-  return out;
+  flush(); if (sol) out += '</details>';
+  return toc.length < 6 ? out : `<details class="toc" ${innerWidth > 900 ? 'open' : ''}><summary>${ico('left', 'ch')}מה בשיעור <span class="num dim">${toc.length} חלקים</span></summary><ol>${toc.map((t, i) => `<li><button class="link" data-toc="s${i}">${inline(t)}</button></li>`).join('')}</ol></details>${out}`;
 }
 const ICO = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', book: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   chart: 'M5 20V11M12 20V4M19 20v-6', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', ok: 'M5 13l4 4L19 7', no: 'M6 6l12 12M18 6L6 18', alert: 'M12 4l9 16H3zM12 10v4M12 17v.01',
-  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', out: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9', sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5', down: 'M12 4v11M7 11l5 5 5-5M5 20h14', user: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-4 4-6 8-6s8 2 8 6', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', up: 'M12 16V5M7 9l5-5 5 5M5 20h14', shuffle: 'M4 7h4l8 10h4M4 17h4l2.5-3M13.5 10L16 7h4M18 5l2 2-2 2M18 15l2 2-2 2',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', out: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9', sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5', down: 'M12 4v11M7 11l5 5 5-5M5 20h14', user: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-4 4-6 8-6s8 2 8 6', bell: 'M6 16v-5a6 6 0 0112 0v5l2 2H4zM10 21h4M12 3v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', up: 'M12 16V5M7 9l5-5 5 5M5 20h14', shuffle: 'M4 7h4l8 10h4M4 17h4l2.5-3M13.5 10L16 7h4M18 5l2 2-2 2M18 15l2 2-2 2',
 };
 const ico = (n, c = '') => `<svg class="ico ${c}" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="${ICO[n]}"/></svg>`;
 
@@ -122,7 +127,7 @@ function render(focus) {
   if (!D) return noCourse();
   document.body.classList.toggle('solo', page === 'courses');
   const cur = page === 'topic' || page === 'review' ? (page === 'review' ? '' : 'topics') : page;
-  $('#nav').innerHTML = `<a class="brand" href="#/courses">${art('python')}<span><b>פייתון</b><small>החלפת קורס</small></span></a>` + [...NAV, ...(me ? [['account', 'החשבון', 'user']] : []), ...(me && me.role === 'admin' ? [['admin', 'ניהול', 'gear']] : [])].map(([h, n, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"><i></i' : ''}>${ico(i)}${n}</a>`).join('') + `<div class="foot">${settings()}</div>`;
+  $('#nav').innerHTML = `<div class="brow"><a class="brand" href="#/courses">${art('python')}<span><b>פייתון</b><small>החלפת קורס</small></span></a>${bellBtn()}</div>` + [...NAV, ...(me ? [['account', 'החשבון', 'user']] : []), ...(me && me.role === 'admin' ? [['admin', 'ניהול', 'gear']] : [])].map(([h, n, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"><i></i' : ''}>${ico(i)}${n}</a>`).join('') + `<div class="foot">${settings()}</div>`;
   if (page === 'courses') coursesPage();
   else if (page === 'topics') topicsPage();
   else if (page === 'topic' && T[id]) topicPage(T[id], tab || 'learn');
@@ -132,8 +137,9 @@ function render(focus) {
   else if (page === 'account') accountPage();
   else if (page === 'admin') adminPage(id, tab);
   else homePage();
+  if (page !== 'courses') main.insertAdjacentHTML('beforeend', bellBtn('float'));
   const h = $('h1', main);
-  document.title = (h ? h.textContent + ' · ' : '') + 'הכנה למבחנים';
+  document.title = (h ? h.textContent + ' · ' : '') + 'הכנה למבחנים'; paintBell();
   if (focus) { scrollTo(0, 0); main.focus({ preventScroll: true }); if (page === 'plan') { const d = $('.day.today'); if (d && d.getBoundingClientRect().top > innerHeight) d.scrollIntoView({ block: 'center' }); } }
 }
 const themeBtn = () => `<button data-act="theme">${ico('sun')}החלפת תצוגה</button>`;
@@ -142,7 +148,7 @@ const backup = () => `<button data-act="export">${ico('down')}שמירת גיב�
 const settings = () => themeBtn() + (me ? '' : backup());
 
 /* ---------- בחירת קורס ----------
-   קורס חדש: מוסיפים שורה כאן. soon מציג אותו כ"בקרוב". exam מוצא את המבחן שלו ברשימת האירועים. */
+   קורס חדש: מוסיפים שורה כאן. soon: הקורס עוד לא פתוח, ומוצג רק עם תאריך המבחן. exam מוצא את המבחן שלו ברשימת האירועים. */
 const COURSES = [{ id: 'python', name: 'פייתון' }, { id: 'linear', name: 'אלגברה ליניארית', soon: true, exam: /ליני?ארית|אלגברה/ }, { id: 'data', name: 'מבוא להנדסת נתונים', soon: true, exam: /הנדסת נתונים/ }, { id: 'calc', name: 'חדו"א', soon: true, exam: /חדו/ }];
 const line = (d, i = 0, c = '') => `<path class="dr ${c}" style="--i:${i}" pathLength="1" d="${d}"/>`;
 const ART = {
@@ -154,12 +160,12 @@ const ART = {
 const art = id => `<svg class="art" viewBox="0 0 108 112" aria-hidden="true">${ART[id]}</svg>`;
 function coursesPage() {
   const now = today(), left = daysTo('2027-01-31'), started = overall() > 0;
-  main.innerHTML = `<header class="top">${me ? `<span class="dim">מחובר/ת בשם <bdi>${esc(me.username)}</bdi></span>` : ''}<span class="acts">${themeBtn()}${me ? `<button data-acc="out">${ico('out')}יציאה</button>` : ''}</span></header>
+  main.innerHTML = `<header class="top">${me ? `<span class="dim">מחובר/ת בשם <bdi>${esc(me.username)}</bdi></span>` : ''}<span class="acts">${bellBtn()}${themeBtn()}${me ? `<button data-acc="out">${ico('out')}יציאה</button>` : ''}</span></header>
   <h1>באיזה קורס לומדים עכשיו?</h1>
   <div class="courses">${COURSES.map(c => {
     if (!c.soon) return `<a class="course open" href="#/">${art(c.id)}<span class="in-t"><b class="cn">${bidi(c.name)}</b><span>${left > 1 ? `עוד ${left} ימים למבחן` : left === 1 ? 'המבחן מחר' : left === 0 ? 'המבחן היום' : 'מועד א\' עבר'}</span></span><span class="prog"><span class="bar"><i style="width:${pct(overall())}%"></i></span><span class="num">${pct(overall())} מתוך 100 נקודות שליטה</span></span><span class="btn">${started ? 'המשך לימוד' : 'התחלת לימוד'}${ico('left')}</span></a>`;
     const e = D.events.find(e => e.kind === 'exam' && e.date >= now && c.exam.test(e.name));
-    return `<div class="course soon">${art(c.id)}<span class="in-t"><b class="cn">${bidi(c.name)}</b>${e ? `<span class="dim">מבחן ב-<bdi class="num">${short(e.date)}</bdi></span>` : ''}</span><span class="tag">בקרוב</span></div>`;
+    return `<div class="course soon">${art(c.id)}<span class="in-t"><b class="cn">${bidi(c.name)}</b>${e ? `<span class="dim">מבחן ב-<bdi class="num">${short(e.date)}</bdi></span>` : ''}</span></div>`;
   }).join('')}</div>`;
 }
 
@@ -185,7 +191,7 @@ function homePage() {
   const diff = prev === null ? null : Math.round(o * 100 - prev);
   main.innerHTML = `<a class="crumb only-m" href="#/courses">${ico('right')}כל הקורסים</a>${saveOk ? '' : '<p class="fb no" role="alert"><strong>ההתקדמות לא נשמרת בדפדפן הזה.</strong>פתחו את הקובץ בחלון רגיל, לא במצב פרטי.</p>'}
   <div class="hero"><div class="head"><div><h1>${left > 1 ? `עוד ${left} ימים למבחן בפייתון` : left === 1 ? 'המבחן בפייתון מחר' : left === 0 ? 'המבחן בפייתון היום ב-13:30' : 'מועד א\' עבר'}</h1>
-  <p>${left >= 0 ? 'יום ראשון, 31.1.2027, שעה 13:30. כדאי לאמת מול לוח הבחינות.' : 'מועד ב\' ביום ראשון, 21.2.2027, שעה 9:00.'}</p></div>
+  <p>${left >= 0 ? 'יום ראשון, 31.1.2027, שעה 13:30. התאריך מופיע גם במודל, ואת השעה כדאי לאמת מול לוח הבחינות.' : 'מועד ב\' ביום ראשון, 21.2.2027, שעה 9:00.'}</p></div>
   <a class="btn" href="#/review">${ico('shuffle')}בוחן מעורב</a></div>
   <div class="map-top"><b class="num" id="pts">${pct(o)}</b><span>מתוך 100 נקודות שליטה${diff ? `, ${diff > 0 ? 'עלייה' : 'ירידה'} של ${Math.abs(diff)} מאז ${short(days.at(-1))}` : ''}</span></div>
   <div class="map">${D.topics.map((t, i) => { const m = pct(mastery(t)); return `<a href="#/topic/${t.id}" style="flex:${t.weight * 100} 1 0;--m:${m}%;--i:${i}" aria-label="${esc(t.name)}: שליטה ${m}%, משקל ${pct(t.weight)}%" data-tip="<b>${esc(t.name)}</b>שליטה ${m}%, משקל ${pct(t.weight)}%"><i style="height:${m}%"></i><span>${SHORT[t.id]}<em class="num">${m}%</em></span></a>`; }).join('')}</div>
@@ -223,7 +229,7 @@ function topicPage(t, tab) {
   const box = $('#tab');
   if (tab === 'quiz') { if (!quiz || quiz.key !== t.id) quiz = startQuiz(t.id, t.quiz.map(q => q.id)); drawQuiz(box); }
   else if (tab === 'code') box.innerHTML = t.code.map((c, i) => exercise(c, i)).join('') + `<p class="dim small">הקוד רץ בדפדפן שלך. בהרצה הראשונה צריך אינטרנט, והטעינה אורכת כמה שניות.</p>`;
-  else box.innerHTML = `<article class="prose">${md(t.lesson)}</article><div class="row" style="margin-top:2.5rem"><button class="btn ${S.lesson[t.id] ? 'alt' : ''}" data-lesson="${t.id}">${S.lesson[t.id] ? ico('ok') + 'סומן כנלמד' : 'סימון כנלמד ומעבר לבוחן'}</button>${S.lesson[t.id] ? `<a class="btn" href="#/topic/${t.id}/quiz">לבוחן</a>` : ''}</div>`;
+  else track(t.id), box.innerHTML = `<article class="prose">${md(t.lesson)}</article><div class="row" style="margin-top:2.5rem"><button class="btn ${S.lesson[t.id] ? 'alt' : ''}" data-lesson="${t.id}">${S.lesson[t.id] ? ico('ok') + 'סומן כנלמד' : 'סימון כנלמד ומעבר לבוחן'}</button>${S.lesson[t.id] ? `<a class="btn" href="#/topic/${t.id}/quiz">לבוחן</a>` : ''}</div>`;
 }
 
 /* ---------- בוחן ---------- */
@@ -269,6 +275,7 @@ function answer(i) {
   const ok = it.opts[i] === q.right, r = S.q[q.id], now = today();
   quiz.ans[quiz.i] = { id: q.id, pick: i, ok };
   S.q[q.id] = ok ? { s: !r || !r.s ? 1 : r.d === now ? r.s : 2, d: !r || !r.s || r.d !== now ? now : r.d } : { s: 0, d: now };
+  if (quiz.ans.length === quiz.items.length) grade(quiz);
   save(); drawQuiz($('#tab'));
   $('[data-act=next]').focus();
 }
@@ -361,7 +368,7 @@ function planPage() {
   ${D.phases.map(ph => `<section class="phase"><h2>${bidi(ph.name)} <span class="dim small num" style="font-weight:400"><bdi>${short(ph.start)}</bdi> עד <bdi>${short(ph.end)}</bdi></span></h2><p>${bidi(ph.why)}</p>
   ${dates.filter(d => d >= ph.start && d <= ph.end && (P[d] || D.events.some(e => e.date === d))).map(d => { const ks = P[d] || [], ev = D.events.filter(e => e.date === d), late = d < now && ks.some(k => !S.tasks[k.id]);
     return `<div class="day ${d === now ? 'today' : d < now ? 'past' : ''} ${late ? 'late' : ''}" id="d-${d}"><div class="date"><span class="num">${short(d)}</span> <small>${weekday(d)}</small>${d === now ? ' <span class="tag now">היום</span>' : ''}</div><div>${ev.map(e => `<div class="evline ${e.kind}">${ico('cal')}<span>${bidi(e.name)}${e.time ? `, <span class="num">${e.time}</span>` : ''}</span></div>`).join('')}${ks.length ? `<ul class="list">${ks.map(k => taskRow(k)).join('')}</ul>` : ''}</div><div class="tot">${ks.length > 1 ? mins(ks.reduce((s, k) => s + k.min, 0)) : ''}</div></div>`; }).join('')}</section>`).join('')}
-  <p class="note" style="margin-top:3rem">מועד ב': 21.2.2027, 9:00. מועדי הבחינות לא אומתו במודל. בדקו שוב שעה וחדר ביום שלפני.</p>`;
+  <p class="note" style="margin-top:3rem">מועד ב': 21.2.2027, 9:00. תאריך מועד א' מופיע גם במודל, בלי שעה. בדקו שוב שעה וחדר ביום שלפני.</p>`;
 }
 
 /* ---------- מבחנים ---------- */
@@ -412,6 +419,7 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('button, a[data-jump]'); if (!b) return;
   const d = b.dataset;
   if (d.jump) { ev.preventDefault(); const e = document.getElementById('d-' + d.jump); if (e) e.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
+  if (d.toc) { const e = document.getElementById(d.toc); e.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); e.tabIndex = -1; e.focus({ preventScroll: true }); return; }
   if (d.opt !== undefined) answer(+d.opt);
   else if (d.sort) { sortBy = d.sort; render(); }
   else if (d.real) { onlyReal = d.real === 'true'; render(); }
