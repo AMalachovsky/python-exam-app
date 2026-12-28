@@ -152,7 +152,7 @@ function render(focus) {
   }
   document.body.classList.toggle('solo', page === 'courses');
   const cur = page === 'topic' || page === 'review' ? (page === 'review' ? '' : 'topics') : page;
-  $('#nav').innerHTML = `<div class="brow"><a class="brand" href="#/courses">${art(CID)}<span><b>${bidi(M.name)}</b><small>החלפת קורס</small></span></a>${bellBtn()}</div>` + [...NAV, ...(me ? [['account', 'החשבון', 'user']] : []), ...(me && me.role === 'admin' ? [['admin', 'ניהול', 'gear']] : [])].map(([h, n, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"><i></i' : ''}>${ico(i)}${n}</a>`).join('') + `<div class="foot">${settings()}</div>`;
+  $('#nav').innerHTML = `<div class="brow"><a class="brand" href="#/courses">${art(CID)}<span><b>${bidi(M.name)}</b><small>החלפת קורס</small></span></a>${bellBtn()}</div>` + [...NAV, ...(me ? [['account', 'החשבון', 'user']] : []), ...(me && me.role === 'admin' ? [['admin', 'ניהול', 'gear']] : [])].map(([h, n, i]) => `<a href="#/${h}" ${h === cur ? 'aria-current="page"><i></i' : ''}>${h === 'account' && me.avatar ? avatar(me.avatar, '') : ico(i)}${n}</a>`).join('') + `<div class="foot">${settings()}</div>`;
   if (page === 'courses') coursesPage();
   else if (page === 'topics') topicsPage();
   else if (page === 'topic' && T[id]) topicPage(T[id], tab || 'learn');
@@ -187,7 +187,7 @@ const ART = {
 const art = id => `<svg class="art" viewBox="0 0 108 112" aria-hidden="true">${ART[id]}</svg>`;
 function coursesPage() {
   const now = today(), ev = Object.values(ALL).flatMap(a => a.D.events);
-  main.innerHTML = `<header class="top">${me ? `<span class="dim">מחובר/ת בשם <bdi>${esc(showName(me.username))}</bdi></span>` : ''}<span class="acts">${bellBtn()}${themeBtn()}${me ? `<button data-acc="out">${ico('out')}יציאה</button>` : ''}</span></header>
+  main.innerHTML = `<header class="top">${me ? `<a class="who dim" href="#/account">${avatar(me.avatar, showName(me.username))}<span>מחובר/ת בשם <bdi>${esc(showName(me.username))}</bdi></span></a>` : ''}<span class="acts">${bellBtn()}${themeBtn()}${me ? `<button data-acc="out">${ico('out')}יציאה</button>` : ''}</span></header>
   <h1>באיזה קורס לומדים עכשיו?</h1>
   <div class="courses">${COURSES.map(c => {
     if (isOpen(c)) return within(c.id, () => { const left = daysTo(M.exam.slice(0, 10)), started = overall() > 0; return `<a class="course open ${c.id === (S.cur || 'python') ? 'cur' : ''}" href="#/c/${c.id}">${art(c.id)}<span class="in-t"><b class="cn">${bidi(c.name)}</b><span>${left > 1 ? `עוד ${left} ימים למבחן` : left === 1 ? 'המבחן מחר' : left === 0 ? 'המבחן היום' : 'מועד א\' עבר'}</span></span><span class="prog"><span class="bar"><i style="width:${pct(overall())}%"></i></span><span class="num">${pct(overall())} מתוך 100 נקודות שליטה</span></span><span class="btn">${started ? 'המשך לימוד' : 'התחלת לימוד'}${ico('left')}</span></a>`; });

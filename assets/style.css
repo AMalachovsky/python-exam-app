@@ -316,6 +316,10 @@ body.out { display: block; } body.out #nav { display: none; } body.out main { ma
 .auth .chk { display: flex; align-items: center; gap: .5rem; font-weight: 400; } .chk input { width: 1.25rem; height: 1.25rem; accent-color: var(--accent); }
 .link { background: none; border: 0; padding: .5rem 0; color: var(--accent); text-decoration: underline; text-underline-offset: .2em; } .link:hover { color: var(--accent-h); }
 .auth > .link { justify-self: start; }
+.ava { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; overflow: hidden; background: var(--tint); color: var(--accent); font-size: .875rem; font-weight: 700; line-height: 1; } .ava.big { width: 4rem; height: 4rem; font-size: 1.625rem; }
+.ava img { width: 100%; height: 100%; object-fit: cover; display: block; } #nav .ava { width: 1.375rem; height: 1.375rem; }
+.who { display: flex; align-items: center; gap: .625rem; } .who:has(.big) { gap: 1rem; } a.who { min-height: 2.75rem; } .top a.who { text-decoration: none; } .top a.who:hover { color: var(--ink); }
+.file { position: relative; overflow: hidden; cursor: pointer; } .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; } .file:has(:focus-visible) { outline: 3px solid var(--fill); outline-offset: 2px; } #pic [role=alert]:not(:empty) { margin-top: 1rem; }
 .pick { max-width: 24rem; margin-bottom: 1.5rem; }
 .line { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; padding: .875rem 0; border-top: 1px solid var(--line); }
 .line label { flex: 1 1 8rem; } .line label:has([name=name]), .line label:has([name=text]) { flex: 3 1 15rem; } .line [role=alert] { flex-basis: 100%; } .line [role=alert]:empty { display: none; }
