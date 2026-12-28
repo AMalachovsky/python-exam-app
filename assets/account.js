@@ -5,7 +5,17 @@ const DOMAIN = 'users.amalachovsky.github.io';
 const db = CFG.url && CFG.key ? supabase.createClient(CFG.url, CFG.key) : null;
 let me = null, authMode = 'in', dirty = false, syncT = null, syncMsg = '', seenAt = null;
 
-const ERR = [[/bad_invite_code/, 'קוד ההרשמה שגוי. בקשו את הקוד ממי שמנהל את האתר.'], [/Invalid login credentials/i, 'שם המשתמש או הסיסמה שגויים.'], [/already registered|already exists/i, 'שם המשתמש תפוס. בחרו שם אחר.'],
+/* מזדהים בשם פרטי. במסד הנתונים מותרים רק תווים באנגלית, ולכן שם בעברית נשמר בקידוד הפיך:
+   x0. ואחריו תו אחד לכל אות. שם באנגלית נשמר כמו שהוא, ולכן חשבונות ישנים ממשיכים לעבוד. */
+const HE = "אבגדהוזחטיךכלםמןנסעףפץצקרשת -'\"", EN = 'abcdefghijklmnopqrstuvwxyz0_123';
+function toLogin(name) {
+  const n = name.normalize('NFKD').replace(/[\u0591-\u05BD\u05BF-\u05C7]/g, '').replace(/[׳’‘`´]/g, "'").replace(/[״“”]/g, '"').replace(/[־–]/g, '-').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (HEB.test(n)) { if (n.length < 2 || n.length > 17 || [...n].some(c => !HE.includes(c))) throw Error('bad_name'); return 'x0.' + [...n].map(c => EN[HE.indexOf(c)]).join(''); }
+  const u = n.replace(/ /g, '_'); if (!/^[a-z0-9_.]{3,20}$/.test(u)) throw Error('bad_name'); return u;
+}
+const showName = u => /^x0\.[a-z0-3_]+$/.test(u) ? [...u.slice(3)].map(c => HE[EN.indexOf(c)]).join('') : String(u);
+
+const ERR = [[/^bad_name$/, 'כתבו שם בעברית, 2 עד 17 אותיות, או באנגלית, 3 עד 20 אותיות. בלי לערבב שפות.'], [/bad_invite_code/, 'קוד ההרשמה שגוי. בקשו את הקוד ממי שמנהל את האתר.'], [/Invalid login credentials/i, 'השם או הסיסמה שגויים. כתבו את השם בדיוק כמו בהרשמה.'], [/already registered|already exists/i, 'כבר רשום מישהו בשם הזה. הוסיפו את האות הראשונה של שם המשפחה, למשל: נועה כ'],
   [/weak|at least \d+ char|Password should/i, 'הסיסמה חלשה מדי. בחרו סיסמה ארוכה יותר, לפחות 8 תווים.'], [/rate limit|too many/i, 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.'], [/not_allowed|row-level security|permission denied/i, 'אין לך הרשאה לפעולה הזו.'],
   [/Failed to fetch|NetworkError|Load failed/i, 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב.'], [/bad_target/, 'אי אפשר לבצע את הפעולה על האדמין.'], [/different from the old/i, 'הסיסמה החדשה זהה לישנה.']];
 const errText = e => { const m = String(e && e.message || e), h = ERR.find(([r]) => r.test(m)); return h ? h[1] : /Database error saving new user/i.test(m) ? 'ההרשמה נכשלה. בדקו שקוד ההרשמה נכון ונסו שוב.' : 'הפעולה נכשלה: ' + m; };
@@ -16,18 +26,19 @@ function authPage(msg = '') {
   const up = authMode === 'up';
   document.body.classList.add('out'); document.body.classList.remove('solo'); $('#nav').innerHTML = ''; clearInterval(timer);
   main.innerHTML = `<div class="arts">${COURSES.map(c => art(c.id)).join('')}</div><form class="auth" id="auth"><h1>הכנה למבחנים</h1><p class="dim">${up ? 'הרשמה. את הקוד מקבלים ממי שמנהל את האתר.' : 'התחברות'}</p>
-  <label>שם משתמש<input name="u" dir="ltr" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" title="3 עד 20 תווים: אותיות באנגלית, ספרות, נקודה או קו תחתון" autocomplete="username" autocapitalize="off" spellcheck="false">${up ? '<small class="dim">אותיות באנגלית, ספרות, נקודה או קו תחתון. לא חייבים שם אמיתי.</small>' : ''}</label>
+  <label>שם פרטי<input name="u" dir="auto" required minlength="2" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false"><small class="dim">${up ? 'השם האמיתי שלך, כדי שמנהל האתר יזהה אותך. איתו גם נכנסים בפעם הבאה.' : 'כמו שכתבת בהרשמה. מי שנרשם בעבר עם שם משתמש ממשיך להיכנס איתו.'}</small></label>
   <label>סיסמה<input name="p" type="password" dir="ltr" required ${up ? 'minlength="8"' : ''} autocomplete="${up ? 'new-password' : 'current-password'}">${up ? '<small class="dim">לפחות 8 תווים. אל תשתמשו בסיסמה מאתר אחר.</small>' : ''}</label>
   ${up ? '<label>קוד הרשמה<input name="c" dir="ltr" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>' : ''}
   <div role="alert">${msg ? `<div class="fb no" style="margin:0">${esc(msg)}</div>` : ''}</div>
   <button class="btn">${up ? 'יצירת חשבון' : 'כניסה'}</button>
   <button type="button" class="link" data-acc="mode">${up ? 'יש לי כבר חשבון' : 'אין לי חשבון, להרשמה'}</button>
-  <p class="dim small">${up ? 'האתר שומר את שם המשתמש ואת ההתקדמות שלך. מנהל האתר יכול לראות את כל מה שנשמר: תשובות, קוד שכתבת, ציונים, משימות, מתי נכנסת ואילו שיעורים פתחת. את הסיסמה הוא לא רואה.' : 'שכחת סיסמה? מנהל האתר יכול לאפס אותה.'}</p></form>`;
+  <p class="dim small">${up ? 'האתר שומר את השם ואת ההתקדמות שלך. מנהל האתר יכול לראות את כל מה שנשמר: תשובות, קוד שכתבת, ציונים, משימות, מתי נכנסת ואילו שיעורים פתחת. את הסיסמה הוא לא רואה.' : 'שכחת סיסמה? מנהל האתר יכול לאפס אותה.'}</p></form>`;
 }
 async function submitAuth(f) {
-  const b = $('.btn', f), u = f.u.value.trim().toLowerCase(), cred = { email: `${u}@${DOMAIN}`, password: f.p.value };
+  const b = $('.btn', f), cred = { password: f.p.value };
   b.disabled = true;
   try {
+    cred.email = `${toLogin(f.u.value)}@${DOMAIN}`;
     const d = ok(authMode === 'up' ? await db.auth.signUp({ ...cred, options: { data: { code: f.c.value.trim() } } }) : await db.auth.signInWithPassword(cred));
     if (!d.session) throw Error(authMode === 'up' ? 'החשבון נוצר, אבל האתר עדיין דורש אישור במייל. פנו למנהל האתר.' : 'no session');
     await enter(d.session.user, true);
@@ -118,7 +129,7 @@ async function noCourse(tries = 3) {
 /* ---------- החשבון שלי ---------- */
 function accountPage() {
   if (!me) return homePage();
-  main.innerHTML = `<div class="head"><div><h1>החשבון שלי</h1><p>מחובר/ת בשם <bdi>${esc(me.username)}</bdi>. <span id="sync">${esc(syncMsg)}</span></p></div><button class="btn alt" data-acc="out">יציאה</button></div>
+  main.innerHTML = `<div class="head"><div><h1>החשבון שלי</h1><p>מחובר/ת בשם <bdi>${esc(showName(me.username))}</bdi>. <span id="sync">${esc(syncMsg)}</span></p></div><button class="btn alt" data-acc="out">יציאה</button></div>
   ${summary()}
   <p class="dim small" style="margin-top:2rem">מנהל האתר רואה את הנתונים האלה, וגם מתי נכנסת ואילו שיעורים פתחת.</p>
   <form class="auth flat" id="pw" style="margin-top:3rem"><h2>שינוי סיסמה</h2><label>סיסמה חדשה<input name="p" type="password" dir="ltr" minlength="8" required autocomplete="new-password"></label><div role="alert"></div><button class="btn">שמירת הסיסמה</button></form>
@@ -131,7 +142,7 @@ const field = (l, n, v, a = '') => `<label>${l}<input name="${n}" value="${esc(v
 const alertIn = (el, t, good) => { const b = $('[role=alert]', el); if (b) b.innerHTML = `<div class="fb ${good ? 'ok' : 'no'}" style="margin:0">${esc(t)}</div>`; };
 async function adminPage(tab = 'users', arg) {
   if (!me || me.role !== 'admin') { main.innerHTML = '<h1>העמוד הזה פתוח רק למנהל האתר</h1>'; return; }
-  main.innerHTML = `<div class="head"><div><h1>ניהול משתמשים</h1><p>לחיצה על שם משתמש מציגה את כל מה ששמור עליו.</p></div></div><nav class="tabs" aria-label="חלקי הניהול">${[['users', 'משתמשים', '#/admin'], ['stats', 'סטטיסטיקה', '#/admin/stats']].map(([k, n, h]) => `<a href="${h}" ${k === (tab === 'stats' ? 'stats' : 'users') ? 'aria-current="page"><i></i' : ''}>${n}</a>`).join('')}</nav><div id="tab"></div>`;
+  main.innerHTML = `<div class="head"><div><h1>ניהול משתמשים</h1><p>לחיצה על שם מציגה את כל מה ששמור עליו.</p></div></div><nav class="tabs" aria-label="חלקי הניהול">${[['users', 'משתמשים', '#/admin'], ['stats', 'סטטיסטיקה', '#/admin/stats']].map(([k, n, h]) => `<a href="${h}" ${k === (tab === 'stats' ? 'stats' : 'users') ? 'aria-current="page"><i></i' : ''}>${n}</a>`).join('')}</nav><div id="tab"></div>`;
   if (tab === 'user') return userPage(arg);
   const box = $('#tab');
   if (tab === 'stats') return statsPage(box);
@@ -141,7 +152,7 @@ async function adminPage(tab = 'users', arg) {
     if (!$('#tab')) return;
     const when = d => d ? new Date(d).toLocaleDateString('he-IL') : 'עוד לא';
     box.innerHTML = `<form class="auth flat" data-save="code"><h2>קוד הרשמה</h2>${field('הקוד שנותנים לחברים', 'code', st.invite_code, 'dir="ltr" minlength="6" required autocomplete="off"')}<small class="dim">החלפת הקוד לא משפיעה על מי שכבר נרשם.</small><div role="alert"></div><button class="btn">שמירת הקוד</button></form>
-    <section><h2>${us.length === 1 ? 'משתמש אחד' : us.length + ' משתמשים'}</h2><div id="umsg" role="alert"></div><div class="scroll score"><table><thead><tr>${['שם משתמש', 'שליטה', 'פעילות אחרונה', 'הצטרפות', 'פעולות'].map(h => `<th style="text-align:start">${h}</th>`).join('')}</tr></thead><tbody>${us.map(u => `<tr><th><a href="#/admin/user/${u.id}"><bdi>${esc(u.username)}</bdi></a>${u.role === 'admin' ? ' <span class="tag">אדמין</span>' : u.blocked ? ' <span class="tag now">חסום</span>' : ''}</th><td>${Math.round(u.mastery)}%</td><td>${when(u.last_active)}</td><td>${when(u.created_at)}</td><td>${u.role === 'admin' ? '' : `<span class="row" data-u="${u.id}" data-n="${esc(u.username)}"><button class="link" data-user="reset">איפוס סיסמה</button><button class="link" data-user="${u.blocked ? 'unblock' : 'block'}">${u.blocked ? 'ביטול חסימה' : 'חסימה'}</button><button class="link" data-user="delete">מחיקה</button></span>`}</td></tr>`).join('')}</tbody></table></div></section>`;
+    <section><h2>${us.length === 1 ? 'משתמש אחד' : us.length + ' משתמשים'}</h2><div id="umsg" role="alert"></div><div class="scroll score"><table><thead><tr>${['שם', 'שליטה', 'פעילות אחרונה', 'הצטרפות', 'פעולות'].map(h => `<th style="text-align:start">${h}</th>`).join('')}</tr></thead><tbody>${us.map(u => `<tr><th><a href="#/admin/user/${u.id}"><bdi>${esc(showName(u.username))}</bdi></a>${u.role === 'admin' ? ' <span class="tag">אדמין</span>' : u.blocked ? ' <span class="tag now">חסום</span>' : ''}</th><td>${Math.round(u.mastery)}%</td><td>${when(u.last_active)}</td><td>${when(u.created_at)}</td><td>${u.role === 'admin' ? '' : `<span class="row" data-u="${u.id}" data-n="${esc(showName(u.username))}"><button class="link" data-user="reset">איפוס סיסמה</button><button class="link" data-user="${u.blocked ? 'unblock' : 'block'}">${u.blocked ? 'ביטול חסימה' : 'חסימה'}</button><button class="link" data-user="delete">מחיקה</button></span>`}</td></tr>`).join('')}</tbody></table></div></section>`;
   } catch (e) { box.innerHTML = `<div class="fb no">${esc(errText(e))}</div>`; }
 }
 /* כל מה ששמור על משתמש אחד. הנתונים נכתבו בידי המשתמש, ולכן כל ערך עובר esc או המרה למספר */
@@ -152,7 +163,7 @@ async function userPage(id) {
     if (!box.isConnected) return;
     if (!u) { box.innerHTML = '<p>המשתמש לא נמצא.</p>'; return; }
     const X = clean(p && p.data), wrong = Object.keys(X.q).filter(k => QS[k] && obj(X.q[k]).s === 0), codes = Object.keys(X.code).filter(k => CS[k] && (obj(X.code[k]).draft || obj(X.code[k]).pass));
-    box.innerHTML = `<a class="crumb" href="#/admin">${ico('right')}כל המשתמשים</a><h2><bdi>${esc(u.username)}</bdi></h2><p class="dim" style="margin-bottom:1.25rem">${p ? 'פעילות אחרונה: ' + new Date(p.updated_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : 'עוד לא נשמרה פעילות'}</p>${as(X, summary)}
+    box.innerHTML = `<a class="crumb" href="#/admin">${ico('right')}כל המשתמשים</a><h2><bdi>${esc(showName(u.username))}</bdi></h2><p class="dim" style="margin-bottom:1.25rem">${p ? 'פעילות אחרונה: ' + new Date(p.updated_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : 'עוד לא נשמרה פעילות'}</p>${as(X, summary)}
     <section><h2>שאלות שהתשובה האחרונה עליהן שגויה</h2>${wrong.length ? `<ul class="list">${wrong.map(k => `<li style="padding:.625rem 0">${inline(QS[k].q)} <span class="dim small">${bidi(T[QS[k].topic].name)}</span>${QS[k].code ? `<br><code>${esc(QS[k].code.split('\n')[0])}</code>` : ''}</li>`).join('')}</ul>` : '<p class="dim">אין.</p>'}</section>
     <section><h2>קוד שנכתב</h2>${codes.length ? codes.map(k => { const c = obj(X.code[k]); return `<details class="ex"><summary>${ico('left', 'ch')}${bidi(CS[k].title)}${c.pass ? `<span class="tag good end">${c.pass === 'help' ? 'נפתר אחרי הצצה' : 'נפתר'}</span>` : ''}</summary>${c.draft ? pre(String(c.draft)) : '<p class="dim">אין טיוטה שמורה.</p>'}</details>`; }).join('') : '<p class="dim">עוד לא נכתב קוד.</p>'}</section>`;
   } catch (e) { box.innerHTML = `<div class="fb no">${esc(errText(e))}</div>`; }

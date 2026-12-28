@@ -87,7 +87,7 @@ async function checkRegs() {
   regs = r.data.filter(x => x.role !== 'admin').sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const add = known ? regs.filter(x => !known.has(x.id)) : [];
   paintBell(add.length || (!known && newRegs().length));
-  if (add.length) toast(add.length === 1 ? `נרשם משתמש חדש: <a href="#/admin/user/${add[0].id}"><bdi>${esc(add[0].username)}</bdi></a>` : `נרשמו ${add.length} משתמשים חדשים. <a href="#/admin">לרשימה</a>`);
+  if (add.length) toast(add.length === 1 ? `נרשם משתמש חדש: <a href="#/admin/user/${add[0].id}"><bdi>${esc(showName(add[0].username))}</bdi></a>` : `נרשמו ${add.length} משתמשים חדשים. <a href="#/admin">לרשימה</a>`);
 }
 document.body.insertAdjacentHTML('beforeend', '<div id="bellbox" popover aria-label="נרשמים חדשים"></div><div id="toast" role="status"></div>');
 const bellbox = $('#bellbox'), toastBox = $('#toast');
@@ -97,7 +97,7 @@ bellbox.addEventListener('beforetoggle', ev => {
   const b = [...document.querySelectorAll('.bell')].find(x => x.offsetParent), r = b ? b.getBoundingClientRect() : { left: 16, bottom: 60 }, w = Math.min(320, innerWidth - 32), fresh = new Set(newRegs().map(x => x.id));
   bellbox.style.cssText = `width:${w}px;left:${Math.max(16, Math.min(innerWidth - w - 16, r.left))}px;top:${r.bottom + 8}px`;
   const l = regs || [];
-  bellbox.innerHTML = `<h2>נרשמים אחרונים</h2>${l.length ? `<ul class="list">${l.slice(0, 8).map(x => `<li><a href="#/admin/user/${x.id}"><bdi>${esc(x.username)}</bdi>${fresh.has(x.id) ? '<span class="tag now">חדש</span>' : ''}<time class="dim small">${new Date(x.created_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}</time></a></li>`).join('')}</ul>` : '<p class="dim">עוד אף אחד לא נרשם.</p>'}<a class="small" href="#/admin">לכל המשתמשים</a>`;
+  bellbox.innerHTML = `<h2>נרשמים אחרונים</h2>${l.length ? `<ul class="list">${l.slice(0, 8).map(x => `<li><a href="#/admin/user/${x.id}"><bdi>${esc(showName(x.username))}</bdi>${fresh.has(x.id) ? '<span class="tag now">חדש</span>' : ''}<time class="dim small">${new Date(x.created_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}</time></a></li>`).join('')}</ul>` : '<p class="dim">עוד אף אחד לא נרשם.</p>'}<a class="small" href="#/admin">לכל המשתמשים</a>`;
   if (fresh.size) { S.bell = l[0].created_at; save(); paintBell(); }
 });
 bellbox.addEventListener('click', ev => { if (ev.target.closest('a')) bellbox.hidePopover(); });

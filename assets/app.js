@@ -160,7 +160,7 @@ const ART = {
 const art = id => `<svg class="art" viewBox="0 0 108 112" aria-hidden="true">${ART[id]}</svg>`;
 function coursesPage() {
   const now = today(), left = daysTo('2027-01-31'), started = overall() > 0;
-  main.innerHTML = `<header class="top">${me ? `<span class="dim">מחובר/ת בשם <bdi>${esc(me.username)}</bdi></span>` : ''}<span class="acts">${bellBtn()}${themeBtn()}${me ? `<button data-acc="out">${ico('out')}יציאה</button>` : ''}</span></header>
+  main.innerHTML = `<header class="top">${me ? `<span class="dim">מחובר/ת בשם <bdi>${esc(showName(me.username))}</bdi></span>` : ''}<span class="acts">${bellBtn()}${themeBtn()}${me ? `<button data-acc="out">${ico('out')}יציאה</button>` : ''}</span></header>
   <h1>באיזה קורס לומדים עכשיו?</h1>
   <div class="courses">${COURSES.map(c => {
     if (!c.soon) return `<a class="course open" href="#/">${art(c.id)}<span class="in-t"><b class="cn">${bidi(c.name)}</b><span>${left > 1 ? `עוד ${left} ימים למבחן` : left === 1 ? 'המבחן מחר' : left === 0 ? 'המבחן היום' : 'מועד א\' עבר'}</span></span><span class="prog"><span class="bar"><i style="width:${pct(overall())}%"></i></span><span class="num">${pct(overall())} מתוך 100 נקודות שליטה</span></span><span class="btn">${started ? 'המשך לימוד' : 'התחלת לימוד'}${ico('left')}</span></a>`;
