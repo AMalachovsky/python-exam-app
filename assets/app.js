@@ -156,7 +156,6 @@ function coursesPage() {
   const now = today(), left = daysTo('2027-01-31'), started = overall() > 0;
   main.innerHTML = `<header class="top">${me ? `<span class="dim">מחובר/ת בשם <bdi>${esc(me.username)}</bdi></span>` : ''}<span class="acts">${themeBtn()}${me ? `<button data-acc="out">${ico('out')}יציאה</button>` : ''}</span></header>
   <h1>באיזה קורס לומדים עכשיו?</h1>
-  ${notice ? `<p class="note" style="margin-top:1.25rem">${bidi(notice)}</p>` : ''}
   <div class="courses">${COURSES.map(c => {
     if (!c.soon) return `<a class="course open" href="#/">${art(c.id)}<span class="in-t"><b class="cn">${bidi(c.name)}</b><span>${left > 1 ? `עוד ${left} ימים למבחן` : left === 1 ? 'המבחן מחר' : left === 0 ? 'המבחן היום' : 'מועד א\' עבר'}</span></span><span class="prog"><span class="bar"><i style="width:${pct(overall())}%"></i></span><span class="num">${pct(overall())} מתוך 100 נקודות שליטה</span></span><span class="btn">${started ? 'המשך לימוד' : 'התחלת לימוד'}${ico('left')}</span></a>`;
     const e = D.events.find(e => e.kind === 'exam' && e.date >= now && c.exam.test(e.name));
@@ -184,8 +183,7 @@ function homePage() {
   const focus = [...D.topics].sort((a, b) => gap(b) - gap(a)).slice(0, 4);
   const days = Object.keys(S.log).filter(d => d < now).sort(), prev = days.length ? S.log[days.at(-1)] : null;
   const diff = prev === null ? null : Math.round(o * 100 - prev);
-  main.innerHTML = `<a class="crumb only-m" href="#/courses">${ico('right')}כל הקורסים</a>
-  ${notice ? `<p class="note" style="margin-bottom:1.5rem">${bidi(notice)}</p>` : ''}${saveOk ? '' : '<p class="fb no" role="alert"><strong>ההתקדמות לא נשמרת בדפדפן הזה.</strong>פתחו את הקובץ בחלון רגיל, לא במצב פרטי.</p>'}
+  main.innerHTML = `<a class="crumb only-m" href="#/courses">${ico('right')}כל הקורסים</a>${saveOk ? '' : '<p class="fb no" role="alert"><strong>ההתקדמות לא נשמרת בדפדפן הזה.</strong>פתחו את הקובץ בחלון רגיל, לא במצב פרטי.</p>'}
   <div class="hero"><div class="head"><div><h1>${left > 1 ? `עוד ${left} ימים למבחן בפייתון` : left === 1 ? 'המבחן בפייתון מחר' : left === 0 ? 'המבחן בפייתון היום ב-13:30' : 'מועד א\' עבר'}</h1>
   <p>${left >= 0 ? 'יום ראשון, 31.1.2027, שעה 13:30. כדאי לאמת מול לוח הבחינות.' : 'מועד ב\' ביום ראשון, 21.2.2027, שעה 9:00.'}</p></div>
   <a class="btn" href="#/review">${ico('shuffle')}בוחן מעורב</a></div>
