@@ -4,8 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>הכנה למבחנים</title>
+<script>
+// האתר עבר ל-Vercel. מהכתובת הישנה מפנים לחדשה, אלא אם יש במכשיר התקדמות שעוד לא נשמרה בענן
+if (location.hostname === 'amalachovsky.github.io') {
+  var wait = false;
+  try { wait = Object.keys(localStorage).some(function (k) { return k.indexOf('pyexam.v1.') === 0 && JSON.parse(localStorage[k]).dirty; }); } catch (e) {}
+  if (!wait) location.replace('https://our-exam-prep.vercel.app/' + location.hash);
+}
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d5a96'/%3E%3Crect x='7' y='17' width='4.5' height='8' fill='%23fff'/%3E%3Crect x='13.75' y='12' width='4.5' height='13' fill='%23fff'/%3E%3Crect x='20.5' y='7' width='4.5' height='18' fill='%23ffd23f'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/style.css?v=c8a53d03">
+<link rel="stylesheet" href="assets/style.css?v=cfef6db7">
 <script>
 try { var t = JSON.parse(localStorage.getItem('pyexam.v1') || '{}').theme; if (t) document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
@@ -16,10 +24,10 @@ try { var t = JSON.parse(localStorage.getItem('pyexam.v1') || '{}').theme; if (t
 <main id="main" tabindex="-1"></main>
 <div id="tip" role="status" hidden></div>
 <noscript>הממשק דורש JavaScript.</noscript>
-<script src="assets/config.js?v=c8a53d03"></script>
-<script src="assets/supabase.js?v=c8a53d03"></script>
-<script src="assets/app.js?v=c8a53d03"></script>
-<script src="assets/stats.js?v=c8a53d03"></script>
-<script src="assets/account.js?v=c8a53d03"></script>
+<script src="assets/config.js?v=cfef6db7"></script>
+<script src="assets/supabase.js?v=cfef6db7"></script>
+<script src="assets/app.js?v=cfef6db7"></script>
+<script src="assets/stats.js?v=cfef6db7"></script>
+<script src="assets/account.js?v=cfef6db7"></script>
 </body>
 </html>

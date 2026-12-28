@@ -26,7 +26,7 @@ function authPage(msg = '') {
   const up = authMode === 'up';
   document.body.classList.add('out'); document.body.classList.remove('solo'); $('#nav').innerHTML = ''; clearInterval(timer);
   main.innerHTML = `<div class="arts">${COURSES.map(c => art(c.id)).join('')}</div><form class="auth" id="auth"><h1>הכנה למבחנים</h1><p class="dim">${up ? 'הרשמה. את הקוד מקבלים ממי שמנהל את האתר.' : 'התחברות'}</p>
-  <label>שם פרטי<input name="u" dir="auto" required minlength="2" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false"><small class="dim">${up ? 'השם האמיתי שלך, כדי שמנהל האתר יזהה אותך. איתו גם נכנסים בפעם הבאה.' : 'כמו שכתבת בהרשמה. מי שנרשם בעבר עם שם משתמש ממשיך להיכנס איתו.'}</small></label>
+  <label>שם פרטי<input name="u" dir="auto" required minlength="2" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false">${up ? '<small class="dim">השם האמיתי שלך, כדי שמנהל האתר יזהה אותך. איתו גם נכנסים בפעם הבאה.</small>' : ''}</label>
   <label>סיסמה<input name="p" type="password" dir="ltr" required ${up ? 'minlength="8"' : ''} autocomplete="${up ? 'new-password' : 'current-password'}">${up ? '<small class="dim">לפחות 8 תווים. אל תשתמשו בסיסמה מאתר אחר.</small>' : ''}</label>
   ${up ? '<label>קוד הרשמה<input name="c" dir="ltr" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>' : ''}
   <div role="alert">${msg ? `<div class="fb no" style="margin:0">${esc(msg)}</div>` : ''}</div>
