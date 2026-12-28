@@ -14,8 +14,8 @@ const ok = r => { if (r.error) throw r.error; return r.data; };
 /* ---------- התחברות ---------- */
 function authPage(msg = '') {
   const up = authMode === 'up';
-  document.body.classList.add('out'); $('#nav').innerHTML = ''; clearInterval(timer);
-  main.innerHTML = `<form class="auth" id="auth"><h1>הכנה למבחן בפייתון</h1><p class="dim">${up ? 'הרשמה. את הקוד מקבלים ממי שמנהל את האתר.' : 'התחברות'}</p>
+  document.body.classList.add('out'); document.body.classList.remove('solo'); $('#nav').innerHTML = ''; clearInterval(timer);
+  main.innerHTML = `<div class="arts">${COURSES.map(c => art(c.id)).join('')}</div><form class="auth" id="auth"><h1>הכנה למבחנים</h1><p class="dim">${up ? 'הרשמה. את הקוד מקבלים ממי שמנהל את האתר.' : 'התחברות'}</p>
   <label>שם משתמש<input name="u" dir="ltr" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" title="3 עד 20 תווים: אותיות באנגלית, ספרות, נקודה או קו תחתון" autocomplete="username" autocapitalize="off" spellcheck="false">${up ? '<small class="dim">אותיות באנגלית, ספרות, נקודה או קו תחתון. לא חייבים שם אמיתי.</small>' : ''}</label>
   <label>סיסמה<input name="p" type="password" dir="ltr" required ${up ? 'minlength="8"' : ''} autocomplete="${up ? 'new-password' : 'current-password'}">${up ? '<small class="dim">לפחות 8 תווים. אל תשתמשו בסיסמה מאתר אחר.</small>' : ''}</label>
   ${up ? '<label>קוד הרשמה<input name="c" dir="ltr" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>' : ''}
@@ -30,12 +30,12 @@ async function submitAuth(f) {
   try {
     const d = ok(authMode === 'up' ? await db.auth.signUp({ ...cred, options: { data: { code: f.c.value.trim() } } }) : await db.auth.signInWithPassword(cred));
     if (!d.session) throw Error(authMode === 'up' ? 'החשבון נוצר, אבל האתר עדיין דורש אישור במייל. פנו למנהל האתר.' : 'no session');
-    await enter(d.session.user);
+    await enter(d.session.user, true);
   } catch (e) { b.disabled = false; $('[role=alert]', f).innerHTML = `<div class="fb no" style="margin:0">${esc(errText(e))}</div>`; }
 }
 const cacheKey = id => 'pyexam.v1.' + id;
 const merge = (a, b) => { const o = Object.assign(blank(), a); for (const k of ['lesson', 'q', 'code', 'tasks', 'sims', 'log']) o[k] = { ...(a[k] || {}), ...(b[k] || {}) }; o.theme = b.theme || a.theme || null; return o; };
-async function enter(user) {
+async function enter(user, fresh) {
   let prof, rows, prog, cached = null;
   try { cached = JSON.parse(localStorage.getItem(cacheKey(user.id))); } catch (e) { /* מטמון פגום */ }
   try {
@@ -58,7 +58,9 @@ async function enter(user) {
   if (S.theme) document.documentElement.dataset.theme = S.theme;
   document.body.classList.remove('out'); quiz = null;
   keep(); if (dirty) queueSync(0);
-  render(true);
+  // אחרי התחברות תמיד בוחרים קורס. ברענון נשארים איפה שהיינו
+  if (fresh || !location.hash) history.replaceState(null, '', '#/courses');
+  go(() => render(true));
 }
 function keep() { try { localStorage.setItem(cacheKey(me.id), JSON.stringify({ S, dirty, me: { id: me.id, username: me.username, role: me.role }, rows: me.rows })); saveOk = true; } catch (e) { saveOk = false; } }
 function cloudSave() { dirty = true; keep(); queueSync(1500); }
@@ -128,7 +130,8 @@ function accountPage() {
   if (!me) return homePage();
   main.innerHTML = `<div class="head"><div><h1>החשבון שלי</h1><p>מחובר/ת בשם <bdi>${esc(me.username)}</bdi>. <span id="sync">${esc(syncMsg)}</span></p></div><button class="btn alt" data-acc="out">יציאה</button></div>
   <form class="auth flat" id="pw"><h2>שינוי סיסמה</h2><label>סיסמה חדשה<input name="p" type="password" dir="ltr" minlength="8" required autocomplete="new-password"></label><div role="alert"></div><button class="btn">שמירת הסיסמה</button></form>
-  <section><h2>גיבוי ותצוגה</h2><div class="row">${settings().replace(/<button/g, '<button class="btn alt"')}</div></section>`;
+  <section><h2>תצוגה</h2><div class="row">${themeBtn().replace('<button', '<button class="btn alt"')}</div></section>
+  <section><h2>העברת התקדמות בקובץ</h2><p class="dim" style="margin-bottom:1rem">לא חובה. ההתקדמות נשמרת לבד בחשבון. שימושי רק למי שצבר התקדמות לפני שהיו חשבונות.</p><div class="row">${backup().replace(/<button/g, '<button class="btn alt"')}</div></section>`;
 }
 
 /* ---------- ניהול ---------- */
@@ -139,7 +142,7 @@ const alertIn = (el, t, good) => { const b = $('[role=alert]', el); if (b) b.inn
 async function adminPage(tab = 'users', arg) {
   if (!me || me.role !== 'admin') { main.innerHTML = '<h1>העמוד הזה פתוח רק למנהל האתר</h1>'; return; }
   main.innerHTML = `<div class="head"><div><h1>ניהול האתר</h1><p>שינויים נשמרים בענן, וכל משתמש יקבל אותם בכניסה או ברענון הבא.</p></div></div>
-  <nav class="tabs" aria-label="ניהול">${[['users', 'משתמשים'], ['lesson', 'שיעורים'], ['quiz', 'שאלות'], ['plan', 'ציר זמן']].map(([k, n]) => `<a href="#/admin/${k}" ${k === (tab === 'user' ? 'users' : tab) ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav><div id="tab"></div>`;
+  <nav class="tabs" aria-label="ניהול">${[['users', 'משתמשים'], ['lesson', 'שיעורים'], ['quiz', 'שאלות'], ['plan', 'ציר זמן']].map(([k, n]) => `<a href="#/admin/${k}" ${k === (tab === 'user' ? 'users' : tab) ? 'aria-current="page"><i></i' : ''}>${n}</a>`).join('')}</nav><div id="tab"></div>`;
   if (tab === 'user') return userPage(arg);
   const box = $('#tab'), topicPick = `<label class="pick">נושא<select data-goto="${tab}">${D.topics.map(t => `<option value="${t.id}" ${t.id === arg ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`;
   const t = T[arg] || D.topics[0], changed = k => me.rows.some(r => r.key === k);
@@ -157,7 +160,7 @@ async function adminPage(tab = 'users', arg) {
       const when = d => d ? new Date(d).toLocaleDateString('he-IL') : 'עוד לא';
       box.innerHTML = `<div class="cols" style="margin-top:0"><form class="auth flat" data-save="code"><h2>קוד הרשמה</h2>${field('הקוד שנותנים לחברים', 'code', st.invite_code, 'dir="ltr" minlength="6" required autocomplete="off"')}<small class="dim">החלפת הקוד לא משפיעה על מי שכבר נרשם.</small><div role="alert"></div><button class="btn">שמירת הקוד</button></form>
       <form class="auth flat" data-save="notice"><h2>הודעה לכולם</h2>${field('מוצגת בעמוד הראשי', 'text', notice, 'maxlength="300"')}<small class="dim">שדה ריק מסיר את ההודעה.</small><div role="alert"></div><button class="btn">פרסום ההודעה</button></form></div>
-      <section><h2>${us.length === 1 ? 'משתמש אחד' : us.length + ' משתמשים'}</h2><div id="umsg" role="alert"></div><div class="scroll score"><table><thead><tr>${['שם משתמש', 'שליטה', 'פעילות אחרונה', 'הצטרפות', 'פעולות'].map(h => `<th style="text-align:start">${h}</th>`).join('')}</tr></thead><tbody>${us.map(u => `<tr><th><a href="#/admin/user/${u.id}"><bdi>${esc(u.username)}</bdi></a>${u.role === 'admin' ? ' <span class="tag">אדמין</span>' : u.blocked ? ' <span class="tag now">חסום</span>' : ''}</th><td>${Math.round(u.mastery)}%</td><td>${when(u.last_active)}</td><td>${when(u.created_at)}</td><td>${u.role === 'admin' ? '' : `<span class="row" data-u="${u.id}" data-n="${esc(u.username)}"><button class="link" data-user="reset">איפוס סיסמה</button><button class="link" data-user="${u.blocked ? 'unblock' : 'block'}">${u.blocked ? 'ביטול חסימה' : 'חסימה'}</button><button class="link" data-user="delete">מחיקה</button></span>`}</td></tr>`).join('')}</tbody></table></div></section><section><h2>קובץ הקורס</h2><p class="dim" style="margin-bottom:1rem">מחליף את תוכן הבסיס של כל האתר. שינויים שערכת כאן בשיעורים, בשאלות ובציר הזמן נשמרים מעליו.</p>${courseForm()}</section>`;
+      <section><h2>${us.length === 1 ? 'משתמש אחד' : us.length + ' משתמשים'}</h2><div id="umsg" role="alert"></div><div class="scroll score"><table><thead><tr>${['שם משתמש', 'שליטה', 'פעילות אחרונה', 'הצטרפות', 'פעולות'].map(h => `<th style="text-align:start">${h}</th>`).join('')}</tr></thead><tbody>${us.map(u => `<tr><th><a href="#/admin/user/${u.id}"><bdi>${esc(u.username)}</bdi></a>${u.role === 'admin' ? ' <span class="tag">אדמין</span>' : u.blocked ? ' <span class="tag now">חסום</span>' : ''}</th><td>${Math.round(u.mastery)}%</td><td>${when(u.last_active)}</td><td>${when(u.created_at)}</td><td>${u.role === 'admin' ? '' : `<span class="row" data-u="${u.id}" data-n="${esc(u.username)}"><button class="link" data-user="reset">איפוס סיסמה</button><button class="link" data-user="${u.blocked ? 'unblock' : 'block'}">${u.blocked ? 'ביטול חסימה' : 'חסימה'}</button><button class="link" data-user="delete">מחיקה</button></span>`}</td></tr>`).join('')}</tbody></table></div></section><section><h2>עדכון תוכן הקורס</h2><p class="dim" style="margin-bottom:1rem">התוכן כבר באתר, וכל משתמש מקבל אותו לבד. העלאה מחליפה את תוכן הבסיס של כל האתר. שינויים שערכת כאן בשיעורים, בשאלות ובציר הזמן נשמרים מעליו.</p>${courseForm()}</section>`;
     } catch (e) { box.innerHTML = `<div class="fb no">${esc(errText(e))}</div>`; }
   }
 }
@@ -260,7 +263,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) sync(
 
 async function boot() {
   if (!db) return render();
-  main.innerHTML = '<p class="dim">טוען…</p>'; document.body.classList.add('out');
+  document.body.classList.add('out'); main.innerHTML = `<div class="boot">${art('python')}<p class="dim">טוען…</p></div>`;
   try { const { data } = await db.auth.getSession(); if (data.session) await enter(data.session.user); else authPage(); }
   catch (e) { authPage(/[\u0590-\u05FF]/.test(e.message) ? e.message : errText(e)); }
 }
