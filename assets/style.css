@@ -182,6 +182,9 @@ pre.out::before { content: 'פלט'; position: absolute; top: .375rem; left: 1.1
 .ans { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1.25rem 0 .75rem; } .ans label { font-weight: 600; } .ans input { flex: 1; min-width: 10rem; max-width: 20rem; min-height: 2.75rem; padding: .5rem .875rem; border: 1px solid var(--line2); border-radius: 10px; background: var(--surface); font-family: var(--mono); }
 .ex-note { margin: 1rem 0; } .hint:not(:empty), .rate:not(:empty) { margin-top: 1rem; } .rate p { margin-bottom: .5rem; }
 .stepl:not(:empty) { margin-top: 1.25rem; } .stepl { padding-inline-start: 1.5rem; } .stepl li { padding: .375rem 0; } .stepl li::marker { font-weight: 700; }
+.stepl li > :first-child { margin-top: 0; } .stepl li > :last-child { margin-bottom: 0; } .stepl li + li { margin-top: .75rem; }
+.stepl td { padding-inline: .625rem; } .stepl td .katex { white-space: nowrap; }
+.book { margin-top: 2.5rem; } .book h2 { font-size: 1.125rem; } .book dl { margin: 1rem 0 0; } .book dl div { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; padding: .5rem 0; border-top: 1px solid var(--line); } .book dt { flex: 0 0 14rem; } .book dd { margin: 0; display: flex; flex-wrap: wrap; flex: 1 1 14rem; } .book dd a { min-width: 2.75rem; padding: .375rem .25rem; text-align: center; }
 .cseg { width: fit-content; margin-bottom: 1.5rem; }
 
 .toc { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: .875rem 1.125rem; margin-bottom: 1.75rem; }

@@ -80,6 +80,9 @@ function mathEx(c, i) {
   <div class="row"><button class="btn alt" data-hint="${c.id}">רמז</button><button class="btn alt" data-step="${c.id}">הצגת הפתרון, שלב ראשון</button></div>
   <div class="hint"></div><ol class="stepl prose" aria-live="polite"></ol><div class="rate"></div></details>`;
 }
+/* הפניה לתרגילים המתאימים בחוברת של הקורס במודל: מספרים וקישורים בלבד */
+const mathBook = t => !M.book || !t.book ? '' : `<section class="book"><h2>עוד תרגול בחוברת של הקורס</h2>${!t.book.length ? '<p class="dim">בחוברת שבמודל עוד אין פרק על אינטגרלים. אפשר לתרגל בסעיפי האינטגרלים שבעמוד המבחנים.</p>' : `<p class="dim">אלה מספרי התרגילים בחוברת החכמה שמתאימים לנושא הזה. הקישורים נפתחים במודל, וצריך להיות מחוברים אליו.</p>
+  <dl>${t.book.map(([k, ns]) => `<div><dt>${bidi(k)}</dt><dd>${ns.map(n => `<a class="num" href="${M.book}${n}" target="_blank" rel="noopener" aria-label="תרגיל ${n} בחוברת">${n}</a>`).join('')}</dd></div>`).join('')}</dl>`}</section>`;
 function checkAns(id) {
   const c = CS[id], el = $(`[data-ex="${id}"]`), box = $('.res', el), say = (k, h, t) => { box.innerHTML = `<div class="fb ${k}"><strong>${h}</strong>${t}</div>`; };
   const src = $('input', el).value.trim(); let v;
@@ -95,7 +98,7 @@ function mathStep(id, b) {
   if (n >= c.steps.length) { ol.innerHTML = ''; $('.rate', el).innerHTML = ''; b.textContent = 'הצגת הפתרון, שלב ראשון'; return; }
   const r = S.code[id] = S.code[id] || {};
   if (c.ans !== null) { r.seen = today(); save(); }
-  ol.insertAdjacentHTML('beforeend', `<li>${inline(c.steps[n])}</li>`);
+  ol.insertAdjacentHTML('beforeend', `<li>${md(c.steps[n].replace(/\n(?!\|)/g, '\n\n'))}</li>`);
   const last = n + 1 === c.steps.length; b.textContent = last ? 'הסתרת הפתרון' : 'השלב הבא';
   // בהוכחה אין מה לבדוק אוטומטית, ולכן הלומד מדרג את עצמו
   if (last && c.ans === null) $('.rate', el).innerHTML = `<p>איך היה?</p><div class="row"><button class="btn" data-rate="solo|${id}">הוכחתי לבד</button><button class="btn alt" data-rate="help|${id}">הבנתי רק מהפתרון</button></div>`;

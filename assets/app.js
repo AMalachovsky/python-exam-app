@@ -255,7 +255,7 @@ function topicPage(t, tab) {
   <nav class="tabs" aria-label="חלקי הנושא">${[['learn', 'לימוד', p.lesson], ['quiz', 'בוחן', p.quiz], ['code', M.tab, p.code]].map(([k, n, v]) => `<a href="#/topic/${t.id}/${k}" ${k === tab ? 'aria-current="page"><i></i' : ''}>${n} <span class="num small">${pct(v)}%</span></a>`).join('')}</nav><div id="tab"></div>`;
   const box = $('#tab');
   if (tab === 'quiz') { if (!quiz || quiz.key !== t.id) quiz = startQuiz(t.id, t.quiz.map(q => q.id)); drawQuiz(box); }
-  else if (tab === 'code' && M.math) box.innerHTML = t.code.map(mathEx).join('');
+  else if (tab === 'code' && M.math) box.innerHTML = t.code.map(mathEx).join('') + mathBook(t);
   else if (tab === 'code') box.innerHTML = t.code.map((c, i) => exercise(c, i)).join('') + `<p class="dim small">הקוד רץ בדפדפן שלך. בהרצה הראשונה צריך אינטרנט, והטעינה אורכת כמה שניות.</p>`;
   else track(t.id), box.innerHTML = `<article class="prose">${md(t.lesson)}</article><div class="row" style="margin-top:2.5rem"><button class="btn ${S.lesson[t.id] ? 'alt' : ''}" data-lesson="${t.id}">${S.lesson[t.id] ? ico('ok') + 'סומן כנלמד' : 'סימון כנלמד ומעבר לבוחן'}</button>${S.lesson[t.id] ? `<a class="btn" href="#/topic/${t.id}/quiz">לבוחן</a>` : ''}</div>`;
 }
