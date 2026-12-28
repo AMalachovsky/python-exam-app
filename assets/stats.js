@@ -9,7 +9,7 @@ function visit(fresh) {
 }
 // שיעור נספר פעם אחת בכל כניסה
 function track(id) { if (opened.has(id)) return; opened.add(id); S.views[id] = (S.views[id] || 0) + 1; save(); }
-function grade(z) { S.grades[Date.now()] = { t: z.key, ok: z.ans.filter(a => a.ok).length, n: z.items.length }; }
+function grade(z) { S.grades[Date.now()] = { t: z.key, c: CID, ok: z.ans.filter(a => a.ok).length, n: z.items.length }; }
 
 /* הנתונים נכתבו בידי המשתמש, ולכן מנקים אותם לפני שמציגים לאדמין */
 const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
@@ -22,22 +22,24 @@ function clean(raw) {
   X.log = obj(raw.log); X.grades = obj(raw.grades); return X;
 }
 function as(X, fn) { const mine = S; S = X; try { return fn(); } finally { S = mine; } }
-const activeDays = () => new Set([...Object.keys(S.visits), ...Object.keys(S.log)].filter(d => DAY.test(d)));
-const quizGrades = () => Object.entries(S.grades).map(([at, g]) => { g = obj(g); const n = count(g.n); return { at: Number(at), t: g.t, ok: Math.min(n, count(g.ok)), n }; })
-  .filter(g => g.n && g.at > 0 && g.at < 4e12 && (g.t === 'review' || Object.hasOwn(T, g.t))).sort((a, b) => b.at - a.at);
+const activeDays = () => new Set([...Object.keys(S.visits), ...Object.keys(S.log).map(k => k.split(':').pop())].filter(d => DAY.test(d)));
+const quizGrades = () => Object.entries(S.grades).map(([at, g]) => { g = obj(g); const n = count(g.n); return { at: Number(at), t: g.t, c: g.c || 'python', ok: Math.min(n, count(g.ok)), n }; })
+  .filter(g => g.n && g.at > 0 && g.at < 4e12 && (g.t === 'review' ? g.c === CID : Object.hasOwn(T, g.t))).sort((a, b) => b.at - a.at);
 // done: רשמו ניקוד לכל הסעיפים, ולכן זה ציון ולא סכום חלקי
 const simGrades = () => D.exams.map(e => { const s = obj(obj(S.sims[e.id]).scores), got = e.parts.filter(p => s[p.n] !== undefined); return { e, some: got.length, done: got.length === e.parts.length, pts: Math.round(got.reduce((a, p) => a + Math.max(0, Math.min(p.pts, Number(s[p.n]) || 0)), 0) * 10) / 10 }; }).filter(x => x.some);
 
 /* ---------- סיכום של משתמש אחד, לפי S הנוכחי ---------- */
 const kpis = l => `<dl class="kpis">${l.map(([n, v, of]) => `<div><dt>${n}</dt><dd class="num">${v}${of ? ` <small>${of}</small>` : ''}</dd></div>`).join('')}</dl>`;
 const tableHead = l => `<thead><tr>${l.map(h => `<th style="text-align:start">${h}</th>`).join('')}</tr></thead>`;
+const courseSeg = () => Object.keys(ALL).length < 2 ? '' : `<div class="seg cseg" role="group" aria-label="קורס">${Object.keys(ALL).map(k => `<button data-cur="${k}" aria-pressed="${k === CID}">${bidi(ALL[k].M.name)}</button>`).join('')}</div>`;
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-cur]'); if (b) { S.cur = b.dataset.cur; quiz = null; save(); const y = scrollY; render(); scrollTo(0, y); } });
 function summary() {
   const qs = Object.keys(S.q).filter(k => QS[k]), right = qs.filter(k => obj(S.q[k]).s > 0).length, cs = Object.keys(CS), solved = cs.filter(k => cVal(k) > 0).length;
   const tasks = D.plan.flatMap(d => d.tasks), g = quizGrades(), sims = simGrades(), nl = D.topics.filter(t => S.lesson[t.id]).length;
   return `<div class="map-top"><b class="num">${pct(overall())}</b><span>מתוך 100 נקודות שליטה</span></div>
-  ${kpis([['שיעורים שנלמדו', nl, `מתוך ${D.topics.length}`], ['שאלות שנענו', qs.length, `מתוך ${Object.keys(QS).length}`], ['תשובות נכונות', qs.length ? pct(right / qs.length) + '%' : 'אין עדיין'], ['תרגילי קוד שנפתרו', solved, `מתוך ${cs.length}`], ['משימות שהושלמו', tasks.filter(k => S.tasks[k.id]).length, `מתוך ${tasks.length}`], ['ימי פעילות', activeDays().size]])}
-  <section><h2>לפי נושא</h2><div class="scroll score"><table>${tableHead(['נושא', 'שליטה', 'שיעור', 'בוחן', 'קוד'])}<tbody>${D.topics.map(t => { const p = parts(t), m = pct(mastery(t)); return `<tr><th><a href="#/topic/${t.id}">${SHORT[t.id]}</a></th><td><span class="meter"><span class="bar"><i style="width:${m}%"></i></span><span class="num">${m}%</span></span></td><td>${p.lesson ? 'נלמד' : '<span class="dim">לא</span>'}</td><td class="num">${pct(p.quiz)}%</td><td class="num">${pct(p.code)}%</td></tr>`; }).join('')}</tbody></table></div></section>
-  <div class="cols two"><section><h2>ציוני בחנים</h2>${g.length ? `<ul class="list">${g.slice(0, 8).map(x => `<li class="gr"><span>${x.t === 'review' ? 'בוחן מעורב' : SHORT[x.t]}<br><span class="dim small">${new Date(x.at).toLocaleDateString('he-IL')}, ${x.ok} נכונות מתוך ${x.n}</span></span><b class="num">${pct(x.ok / x.n)}</b></li>`).join('')}</ul>${g.length > 1 ? `<p class="dim small" style="margin-top:.5rem">ממוצע של ${g.length} בחנים: ${Math.round(avg(g.map(x => x.ok / x.n * 100)))}</p>` : ''}` : '<p class="dim">בוחן שמסיימים עד הסוף מופיע כאן עם הציון.</p>'}</section>
+  ${kpis([['שיעורים שנלמדו', nl, `מתוך ${D.topics.length}`], ['שאלות שנענו', qs.length, `מתוך ${Object.keys(QS).length}`], ['תשובות נכונות', qs.length ? pct(right / qs.length) + '%' : 'אין עדיין'], [M.work, solved, `מתוך ${cs.length}`], ['משימות שהושלמו', tasks.filter(k => S.tasks[k.id]).length, `מתוך ${tasks.length}`], ['ימי פעילות', activeDays().size]])}
+  <section><h2>לפי נושא</h2><div class="scroll score"><table>${tableHead(['נושא', 'שליטה', 'שיעור', 'בוחן', M.tab])}<tbody>${D.topics.map(t => { const p = parts(t), m = pct(mastery(t)); return `<tr><th><a href="#/topic/${t.id}">${M.short[t.id]}</a></th><td><span class="meter"><span class="bar"><i style="width:${m}%"></i></span><span class="num">${m}%</span></span></td><td>${p.lesson ? 'נלמד' : '<span class="dim">לא</span>'}</td><td class="num">${pct(p.quiz)}%</td><td class="num">${pct(p.code)}%</td></tr>`; }).join('')}</tbody></table></div></section>
+  <div class="cols two"><section><h2>ציוני בחנים</h2>${g.length ? `<ul class="list">${g.slice(0, 8).map(x => `<li class="gr"><span>${x.t === 'review' ? 'בוחן מעורב' : M.short[x.t]}<br><span class="dim small">${new Date(x.at).toLocaleDateString('he-IL')}, ${x.ok} נכונות מתוך ${x.n}</span></span><b class="num">${pct(x.ok / x.n)}</b></li>`).join('')}</ul>${g.length > 1 ? `<p class="dim small" style="margin-top:.5rem">ממוצע של ${g.length} בחנים: ${Math.round(avg(g.map(x => x.ok / x.n * 100)))}</p>` : ''}` : '<p class="dim">בוחן שמסיימים עד הסוף מופיע כאן עם הציון.</p>'}</section>
   <section><h2>סימולציות</h2>${sims.length ? `<ul class="list">${sims.map(x => `<li class="gr"><span>${bidi(x.e.name)}${x.done ? '' : `<br><span class="dim small">נרשם ניקוד ל-${x.some} מתוך ${x.e.parts.length} סעיפים</span>`}</span><b class="num">${x.pts}<small> מתוך ${x.e.total}</small></b></li>`).join('')}</ul>` : '<p class="dim">ניקוד שרושמים אחרי סימולציה מופיע כאן.</p>'}</section></div>`;
 }
 
@@ -59,13 +61,13 @@ async function statsPage(box) {
     const quiz = info.flatMap(u => u.quiz.map(g => Math.round(g.ok / g.n * 100))), sims = info.flatMap(u => u.sims.filter(s => s.done).map(s => Math.round(s.pts / s.e.total * 100)));
     const hard = Object.values(QS).map(q => { const a = us.filter(X => X.q[q.id]); return { q, all: a.length, bad: a.filter(X => obj(X.q[q.id]).s === 0).length }; }).filter(x => x.bad).sort((a, b) => b.bad - a.bad || b.bad / b.all - a.bad / a.all).slice(0, 5);
     const hist = (h, vals, edges, unit, none) => `<section><h2>${h}</h2>${vals.length ? `<p class="dim small">ממוצע ${Math.round(avg(vals))}</p>${columns(buckets(vals, edges, unit), h)}` : `<p class="dim">${none}</p>`}</section>`, G = [0, 56, 70, 80, 90];
-    box.innerHTML = `${kpis([['משתמשים רשומים', us.length], ['נכנסו היום', info.filter(u => u.days.has(today())).length], ['פעילים בשבוע האחרון', info.filter(u => week.some(d => u.days.has(d))).length], ['כניסות בשבוע האחרון', info.reduce((s, u) => s + week.reduce((a, d) => a + (u.X.visits[d] || 0), 0), 0)]])}
-    <p class="dim small" style="margin-top:.75rem">הנתונים לא כוללים את החשבון שלך.</p>
+    box.innerHTML = `${courseSeg()}${kpis([['משתמשים רשומים', us.length], ['נכנסו היום', info.filter(u => u.days.has(today())).length], ['פעילים בשבוע האחרון', info.filter(u => week.some(d => u.days.has(d))).length], ['כניסות בשבוע האחרון', info.reduce((s, u) => s + week.reduce((a, d) => a + (u.X.visits[d] || 0), 0), 0)]])}
+    <p class="dim small" style="margin-top:.75rem">הנתונים לא כוללים את החשבון שלך. מכאן ולמטה, פרט לכניסות, הנתונים הם של הקורס שנבחר למעלה.</p>
     <section><h2>כמה משתמשים נכנסו בכל יום</h2>${columns(daily, 'משתמשים שנכנסו בכל יום בשבועיים האחרונים')}<p class="legend">בימים שלפני הפעלת ספירת הכניסות מופיע רק מי ששמר התקדמות.</p></section>
-    <section><h2>השיעורים הפופולריים</h2><div class="chart">${tops.map(x => `<div class="r" data-tip="<b>${esc(x.t.name)}</b>${people(x.users)}, ${x.n} פתיחות של השיעור"><a href="#/topic/${x.t.id}">${SHORT[x.t.id]}</a><div class="track"><div class="b" style="width:${x.users / us.length * 100}%${x.users ? '' : ';min-width:0'}"></div></div><span class="small num">${people(x.users)}</span></div>`).join('')}</div><p class="legend">כמה משתמשים פתחו כל נושא, מתוך ${us.length}.</p></section>
+    <section><h2>השיעורים הפופולריים</h2><div class="chart">${tops.map(x => `<div class="r" data-tip="<b>${esc(x.t.name)}</b>${people(x.users)}, ${x.n} פתיחות של השיעור"><a href="#/topic/${x.t.id}">${M.short[x.t.id]}</a><div class="track"><div class="b" style="width:${x.users / us.length * 100}%${x.users ? '' : ';min-width:0'}"></div></div><span class="small num">${people(x.users)}</span></div>`).join('')}</div><p class="legend">כמה משתמשים פתחו כל נושא, מתוך ${us.length}.</p></section>
     <div class="cols three">${hist('נקודות שליטה', info.map(u => u.m), [0, 20, 40, 60, 80], people, '')}${hist('ציוני בחנים', quiz, G, n => n === 1 ? 'בוחן אחד' : `${n} בחנים`, 'עוד לא הושלם בוחן מאז שהציונים נשמרים.')}${hist('ציוני סימולציות', sims, G, n => n === 1 ? 'סימולציה אחת' : `${n} סימולציות`, 'עוד לא נרשם ציון מלא לסימולציה.')}</div>
-    <section><h2>התקדמות לפי נושא</h2><div class="scroll score"><table>${tableHead(['נושא', 'שליטה ממוצעת', 'סימנו שנלמד', 'פתיחות'])}<tbody>${[...tops].sort((a, b) => b.m - a.m).map(x => `<tr><th>${SHORT[x.t.id]}</th><td class="num">${pct(x.m)}%</td><td class="num">${x.done}</td><td class="num">${x.n}</td></tr>`).join('')}</tbody></table></div></section>
-    <section><h2>השאלות שהכי טועים בהן</h2>${hard.length ? `<ul class="list">${hard.map(x => `<li class="gr"><span>${inline(x.q.q)}${x.q.code ? ` <code>${esc(x.q.code.split('\n')[0])}</code>` : ''}<br><a class="small" href="#/topic/${x.q.topic}">${SHORT[x.q.topic]}</a></span><span class="small num">${x.bad} טעו מתוך ${x.all}</span></li>`).join('')}</ul>` : '<p class="dim">אין כרגע שאלה שהתשובה האחרונה עליה שגויה.</p>'}</section>`;
+    <section><h2>התקדמות לפי נושא</h2><div class="scroll score"><table>${tableHead(['נושא', 'שליטה ממוצעת', 'סימנו שנלמד', 'פתיחות'])}<tbody>${[...tops].sort((a, b) => b.m - a.m).map(x => `<tr><th>${M.short[x.t.id]}</th><td class="num">${pct(x.m)}%</td><td class="num">${x.done}</td><td class="num">${x.n}</td></tr>`).join('')}</tbody></table></div></section>
+    <section><h2>השאלות שהכי טועים בהן</h2>${hard.length ? `<ul class="list">${hard.map(x => `<li class="gr"><span>${inline(x.q.q)}${x.q.code ? ` <code>${esc(x.q.code.split('\n')[0])}</code>` : ''}<br><a class="small" href="#/topic/${x.q.topic}">${M.short[x.q.topic]}</a></span><span class="small num">${x.bad} טעו מתוך ${x.all}</span></li>`).join('')}</ul>` : '<p class="dim">אין כרגע שאלה שהתשובה האחרונה עליה שגויה.</p>'}</section>`;
   } catch (e) { box.innerHTML = `<div class="fb no">${esc(errText(e))}</div>`; }
 }
 

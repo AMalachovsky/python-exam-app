@@ -45,7 +45,7 @@ async function submitAuth(f) {
   } catch (e) { b.disabled = false; $('[role=alert]', f).innerHTML = `<div class="fb no" style="margin:0">${esc(errText(e))}</div>`; }
 }
 const cacheKey = id => 'pyexam.v1.' + id;
-const merge = (a, b) => { const o = Object.assign(blank(), a); for (const k of ['lesson', 'q', 'code', 'tasks', 'sims', 'log', 'grades']) o[k] = { ...(a[k] || {}), ...(b[k] || {}) }; for (const k of ['visits', 'views']) { o[k] = { ...(a[k] || {}) }; for (const [x, n] of Object.entries(b[k] || {})) o[k][x] = Math.max(o[k][x] || 0, n); }
+const merge = (a, b) => { const o = Object.assign(blank(), a); for (const k of ['lesson', 'q', 'code', 'tasks', 'sims', 'log', 'grades']) o[k] = { ...(a[k] || {}), ...(b[k] || {}) }; if (b.cur) o.cur = b.cur; for (const k of ['visits', 'views']) { o[k] = { ...(a[k] || {}) }; for (const [x, n] of Object.entries(b[k] || {})) o[k][x] = Math.max(o[k][x] || 0, n); }
   o.last = Math.max(a.last || 0, b.last || 0); o.bell = [a.bell, b.bell].filter(Boolean).sort((x, y) => Date.parse(x) - Date.parse(y)).pop(); o.theme = b.theme || a.theme || null; return o; };
 async function enter(user, fresh) {
   let prof, rows, prog, cached = null;
@@ -70,8 +70,8 @@ async function enter(user, fresh) {
   if (S.theme) document.documentElement.dataset.theme = S.theme;
   document.body.classList.remove('out'); quiz = null; regs = null; opened.clear(); visit(fresh);
   keep(); if (dirty) queueSync(0);
-  // מי שנרשם עכשיו נכנס ישר לקורס. אחרי התחברות בוחרים קורס. ברענון נשארים איפה שהיינו
-  if (fresh || !location.hash) history.replaceState(null, '', fresh && authMode === 'up' ? '#/' : '#/courses');
+  // אחרי התחברות או הרשמה בוחרים קורס. ברענון נשארים איפה שהיינו
+  if (fresh || !location.hash) history.replaceState(null, '', '#/courses');
   go(() => render(true)); checkRegs();
 }
 function keep() { try { localStorage.setItem(cacheKey(me.id), JSON.stringify({ S, dirty, me: { id: me.id, username: me.username, role: me.role }, rows: me.rows })); saveOk = true; } catch (e) { saveOk = false; } }
@@ -87,7 +87,7 @@ async function sync() {
     if (me && me.id === id && full.data) S = merge(full.data.data, S);
   }
   if (!me || me.id !== id) return true;
-  const r = await db.rpc('save_progress', { p_data: S, p_mastery: D ? Math.min(100, Math.round(overall() * 1000) / 10) : 0 });
+  const r = await db.rpc('save_progress', { p_data: S, p_mastery: D ? Math.min(100, Math.round(avg(Object.keys(ALL).map(k => within(k, overall))) * 1000) / 10) : 0 });
   if (!me || me.id !== id) return true;
   if (r.error) { dirty = true; keep(); setSync('לא נשמר בענן'); queueSync(15000); return false; }
   seenAt = r.data; keep(); setSync('נשמר'); return true;
@@ -102,8 +102,10 @@ async function logout() {
 
 /* ---------- תוכן הקורס מהענן ---------- */
 function applyContent(rows) {
-  const c = (rows.find(r => r.key === 'course') || {}).value || window.COURSE;
-  if (c) loadCourse(JSON.parse(JSON.stringify(c))); else D = null;
+  // חדו"א יושב תחת lesson:calculus, כי זה מפתח שכבר מותר ב-server/schema.sql
+  const get = k => (rows.find(r => r.key === k) || {}).value;
+  loadAll([['python', get('course') || window.COURSE], ['calc', get('lesson:calculus') || window.CALC]]);
+  pick(S.cur || CID);
 }
 async function putContent(key, value) {
   ok(await db.from('content').upsert({ key, value, updated_at: new Date().toISOString() }));
@@ -130,7 +132,7 @@ async function noCourse(tries = 3) {
 function accountPage() {
   if (!me) return homePage();
   main.innerHTML = `<div class="head"><div><h1>החשבון שלי</h1><p>מחובר/ת בשם <bdi>${esc(showName(me.username))}</bdi>. <span id="sync">${esc(syncMsg)}</span></p></div><button class="btn alt" data-acc="out">יציאה</button></div>
-  ${summary()}
+  ${courseSeg()}${summary()}
   <p class="dim small" style="margin-top:2rem">מנהל האתר רואה את הנתונים האלה, וגם מתי נכנסת ואילו שיעורים פתחת.</p>
   <form class="auth flat" id="pw" style="margin-top:3rem"><h2>שינוי סיסמה</h2><label>סיסמה חדשה<input name="p" type="password" dir="ltr" minlength="8" required autocomplete="new-password"></label><div role="alert"></div><button class="btn">שמירת הסיסמה</button></form>
   <section><h2>תצוגה</h2><div class="row">${themeBtn().replace('<button', '<button class="btn alt"')}</div></section>
@@ -148,11 +150,13 @@ async function adminPage(tab = 'users', arg) {
   if (tab === 'stats') return statsPage(box);
   box.innerHTML = '<p class="dim">טוען משתמשים…</p>';
   try {
-    const [us, st] = (await Promise.all([db.rpc('admin_users'), db.from('settings').select('invite_code').single()])).map(ok);
+    const [us, st, gs] = (await Promise.all([db.rpc('admin_users'), db.from('settings').select('invite_code').single(), db.from('progress').select('user_id,data')])).map(ok);
     if (!$('#tab')) return;
+    const by = Object.fromEntries(gs.map(g => [g.user_id, g.data])), ks = Object.keys(ALL);
+    const mast = u => as(clean(by[u.id]), () => ks.map(k => `<td>${within(k, () => pct(overall()))}%</td>`).join(''));
     const when = d => d ? new Date(d).toLocaleDateString('he-IL') : 'עוד לא';
     box.innerHTML = `<form class="auth flat" data-save="code"><h2>קוד הרשמה</h2>${field('הקוד שנותנים לחברים', 'code', st.invite_code, 'dir="ltr" minlength="6" required autocomplete="off"')}<small class="dim">החלפת הקוד לא משפיעה על מי שכבר נרשם.</small><div role="alert"></div><button class="btn">שמירת הקוד</button></form>
-    <section><h2>${us.length === 1 ? 'משתמש אחד' : us.length + ' משתמשים'}</h2><div id="umsg" role="alert"></div><div class="scroll score"><table><thead><tr>${['שם', 'שליטה', 'פעילות אחרונה', 'הצטרפות', 'פעולות'].map(h => `<th style="text-align:start">${h}</th>`).join('')}</tr></thead><tbody>${us.map(u => `<tr><th><a href="#/admin/user/${u.id}"><bdi>${esc(showName(u.username))}</bdi></a>${u.role === 'admin' ? ' <span class="tag">אדמין</span>' : u.blocked ? ' <span class="tag now">חסום</span>' : ''}</th><td>${Math.round(u.mastery)}%</td><td>${when(u.last_active)}</td><td>${when(u.created_at)}</td><td>${u.role === 'admin' ? '' : `<span class="row" data-u="${u.id}" data-n="${esc(showName(u.username))}"><button class="link" data-user="reset">איפוס סיסמה</button><button class="link" data-user="${u.blocked ? 'unblock' : 'block'}">${u.blocked ? 'ביטול חסימה' : 'חסימה'}</button><button class="link" data-user="delete">מחיקה</button></span>`}</td></tr>`).join('')}</tbody></table></div></section>`;
+    <section><h2>${us.length === 1 ? 'משתמש אחד' : us.length + ' משתמשים'}</h2><div id="umsg" role="alert"></div><div class="scroll score"><table><thead><tr>${['שם', ...ks.map(k => 'שליטה ' + ALL[k].M.of), 'פעילות אחרונה', 'הצטרפות', 'פעולות'].map(h => `<th style="text-align:start">${h}</th>`).join('')}</tr></thead><tbody>${us.map(u => `<tr><th><a href="#/admin/user/${u.id}"><bdi>${esc(showName(u.username))}</bdi></a>${u.role === 'admin' ? ' <span class="tag">אדמין</span>' : u.blocked ? ' <span class="tag now">חסום</span>' : ''}</th>${mast(u)}<td>${when(u.last_active)}</td><td>${when(u.created_at)}</td><td>${u.role === 'admin' ? '' : `<span class="row" data-u="${u.id}" data-n="${esc(showName(u.username))}"><button class="link" data-user="reset">איפוס סיסמה</button><button class="link" data-user="${u.blocked ? 'unblock' : 'block'}">${u.blocked ? 'ביטול חסימה' : 'חסימה'}</button><button class="link" data-user="delete">מחיקה</button></span>`}</td></tr>`).join('')}</tbody></table></div></section>`;
   } catch (e) { box.innerHTML = `<div class="fb no">${esc(errText(e))}</div>`; }
 }
 /* כל מה ששמור על משתמש אחד. הנתונים נכתבו בידי המשתמש, ולכן כל ערך עובר esc או המרה למספר */
@@ -163,9 +167,9 @@ async function userPage(id) {
     if (!box.isConnected) return;
     if (!u) { box.innerHTML = '<p>המשתמש לא נמצא.</p>'; return; }
     const X = clean(p && p.data), wrong = Object.keys(X.q).filter(k => QS[k] && obj(X.q[k]).s === 0), codes = Object.keys(X.code).filter(k => CS[k] && (obj(X.code[k]).draft || obj(X.code[k]).pass));
-    box.innerHTML = `<a class="crumb" href="#/admin">${ico('right')}כל המשתמשים</a><h2><bdi>${esc(showName(u.username))}</bdi></h2><p class="dim" style="margin-bottom:1.25rem">${p ? 'פעילות אחרונה: ' + new Date(p.updated_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : 'עוד לא נשמרה פעילות'}</p>${as(X, summary)}
+    box.innerHTML = `<a class="crumb" href="#/admin">${ico('right')}כל המשתמשים</a><h2><bdi>${esc(showName(u.username))}</bdi></h2><p class="dim" style="margin-bottom:1.25rem">${p ? 'פעילות אחרונה: ' + new Date(p.updated_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : 'עוד לא נשמרה פעילות'}</p>${courseSeg()}${as(X, summary)}
     <section><h2>שאלות שהתשובה האחרונה עליהן שגויה</h2>${wrong.length ? `<ul class="list">${wrong.map(k => `<li style="padding:.625rem 0">${inline(QS[k].q)} <span class="dim small">${bidi(T[QS[k].topic].name)}</span>${QS[k].code ? `<br><code>${esc(QS[k].code.split('\n')[0])}</code>` : ''}</li>`).join('')}</ul>` : '<p class="dim">אין.</p>'}</section>
-    <section><h2>קוד שנכתב</h2>${codes.length ? codes.map(k => { const c = obj(X.code[k]); return `<details class="ex"><summary>${ico('left', 'ch')}${bidi(CS[k].title)}${c.pass ? `<span class="tag good end">${c.pass === 'help' ? 'נפתר אחרי הצצה' : 'נפתר'}</span>` : ''}</summary>${c.draft ? pre(String(c.draft)) : '<p class="dim">אין טיוטה שמורה.</p>'}</details>`; }).join('') : '<p class="dim">עוד לא נכתב קוד.</p>'}</section>`;
+    <section><h2>${M.math ? 'תשובות לתרגילים' : 'קוד שנכתב'}</h2>${codes.length ? codes.map(k => { const c = obj(X.code[k]); return `<details class="ex"><summary>${ico('left', 'ch')}${bidi(CS[k].title)}${c.pass ? `<span class="tag good end">${c.pass === 'help' ? 'נפתר אחרי הצצה' : 'נפתר'}</span>` : ''}</summary>${c.draft ? (M.math ? `<bdi dir="ltr"><code>${esc(c.draft)}</code></bdi>` : pre(String(c.draft))) : '<p class="dim">אין טיוטה שמורה.</p>'}</details>`; }).join('') : `<p class="dim">${M.math ? 'עוד לא נפתרו תרגילים.' : 'עוד לא נכתב קוד.'}</p>`}</section>`;
   } catch (e) { box.innerHTML = `<div class="fb no">${esc(errText(e))}</div>`; }
 }
 async function saveCode(f) {
@@ -189,6 +193,7 @@ async function userAction(b) {
 
 document.addEventListener('submit', async ev => {
   const f = ev.target; ev.preventDefault();
+  if (f.dataset.ans) return;
   if (f.id === 'auth') submitAuth(f);
   else if (f.id === 'pw') { try { ok(await db.auth.updateUser({ password: f.p.value })); f.reset(); alertIn(f, 'הסיסמה הוחלפה', true); } catch (e) { alertIn(f, errText(e)); } }
   else if (f.dataset.save) saveCode(f);
@@ -206,7 +211,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) sync(
 
 async function boot() {
   if (!db) return render();
-  document.body.classList.add('out'); main.innerHTML = `<div class="boot">${art('python')}<p class="dim">טוען…</p></div>`;
+  document.body.classList.add('out'); main.innerHTML = `<div class="boot">${art('calc')}<p class="dim">טוען…</p></div>`;
   try { const { data } = await db.auth.getSession(); if (data.session) await enter(data.session.user); else authPage(); }
   catch (e) { authPage(/[\u0590-\u05FF]/.test(e.message) ? e.message : errText(e)); }
 }
