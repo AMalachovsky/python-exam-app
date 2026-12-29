@@ -50,10 +50,10 @@ const mins = m => m < 60 ? `${m} דק'` : `${Math.floor(m / 60)}:${String(m % 60
 
 /* ---------- שליטה ----------
    שיעור 10%, בוחן 40%, קוד 50%.
-   תשובה נכונה פעם אחת = 70% מהשאלה, ונכונה שוב ביום אחר = 100%.
-   קוד שעבר את הבדיקות = 100%, או 60% אם נפתח הפתרון לפני כן. */
-const qVal = id => { const r = S.q[id]; return !r || !r.s ? 0 : r.s === 1 ? .7 : 1; };
-const cVal = id => { const r = S.code[id]; return !r || !r.pass ? 0 : r.pass === 'help' ? .6 : 1; };
+   שאלה שהתשובה האחרונה עליה נכונה ותרגיל שנפתר נספרים במלואם, גם אם נפתח פתרון.
+   s=1/2 ו-pass=help/solo משמשים רק לתזמון חזרות ולתגית, ולא מורידים אחוזים. */
+const qVal = id => { const r = S.q[id]; return r && r.s ? 1 : 0; };
+const cVal = id => { const r = S.code[id]; return r && r.pass ? 1 : 0; };
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
 const parts = t => ({ lesson: S.lesson[t.id] ? 1 : 0, quiz: avg(t.quiz.map(q => qVal(q.id))), code: avg(t.code.map(c => cVal(c.id))) });
 const mastery = t => { const p = parts(t); return .1 * p.lesson + .4 * p.quiz + .5 * p.code; };
@@ -246,7 +246,7 @@ function topicsPage() {
   main.innerHTML = `<div class="head"><div><h1>נושאי הקורס</h1><p>${bidi(M.topics)}</p></div>
   <div class="seg" role="group" aria-label="סדר">${[['week', 'לפי הסילבוס'], ['share', 'לפי שכיחות'], ['gap', 'לפי מה שחסר']].map(([k, n]) => `<button data-sort="${k}" aria-pressed="${k === sortBy}">${n}</button>`).join('')}</div></div>
   <ul class="list topics panel">${list.map(topicRow).join('')}</ul>
-  <section><h2>איך מחושבת השליטה</h2><ul class="prose" style="padding-inline-start:1.25rem"><li>שיעור שסומן כנלמד: 10%. בוחן: 40%. ${bidi(M.why)}</li><li>שאלה שנענתה נכון פעם אחת שווה 70%. כדי להגיע ל-100% צריך לענות עליה נכון שוב ביום אחר.</li><li>תרגיל שנפתר אחרי הצצה בפתרון שווה 60%, עד שפותרים אותו שוב ביום אחר בלי להציץ.</li><li>המדד מראה כמה מהחומר תרגלת בהצלחה. הוא לא תחזית ציון; לזה יש סימולציות בעמוד המבחנים.</li></ul></section>`;
+  <section><h2>איך מחושבת השליטה</h2><ul class="prose" style="padding-inline-start:1.25rem"><li>שיעור שסומן כנלמד: 10%. בוחן: 40%. ${bidi(M.why)}</li><li>בבוחן נספרת התשובה האחרונה על כל שאלה. מי שענה נכון על כולן מגיע ל-100%. טעות מורידה את השאלה עד שעונים עליה נכון שוב.</li><li>תרגיל שנפתר נספר במלואו, גם אם נעזרתם בפתרון. במקרה כזה תופיע לידו תגית, כדי שתדעו לחזור עליו.</li><li>המדד מראה כמה מהחומר תרגלת בהצלחה. הוא לא תחזית ציון; לזה יש סימולציות בעמוד המבחנים.</li></ul></section>`;
 }
 function topicPage(t, tab) {
   const p = parts(t), appear = D.exams.filter(e => e.by[t.id]);
@@ -285,7 +285,7 @@ function drawQuiz(box) {
   const z = quiz;
   if (z.i >= z.items.length) {
     const good = z.ans.filter(a => a.ok).length, bad = z.ans.filter(a => !a.ok), topics = [...new Set(bad.map(a => QS[a.id].topic))];
-    box.innerHTML = `<div class="quiz"><h2>${good} נכונות מתוך ${z.items.length}</h2>${bad.length ? `<p class="dim">השאלות שטעית בהן יחזרו בבוחן המעורב הבא.</p>${bad.map(a => { const q = QS[a.id]; return `<div style="margin-top:1.75rem"><h3>${inline(q.q)}</h3>${q.code ? pre(q.code) : ''}<p>התשובה: <strong>${optHtml(q.right, q.mono)}</strong></p><p class="dim">${inline(q.why)}</p></div>`; }).join('')}` : '<p class="dim">בלי טעויות. חזרה ביום אחר תקבע את השליטה ב-100%.</p>'}
+    box.innerHTML = `<div class="quiz"><h2>${good} נכונות מתוך ${z.items.length}</h2>${bad.length ? `<p class="dim">השאלות שטעית בהן יחזרו בבוחן המעורב הבא.</p>${bad.map(a => { const q = QS[a.id]; return `<div style="margin-top:1.75rem"><h3>${inline(q.q)}</h3>${q.code ? pre(q.code) : ''}<p>התשובה: <strong>${optHtml(q.right, q.mono)}</strong></p><p class="dim">${inline(q.why)}</p></div>`; }).join('')}` : '<p class="dim">בלי טעויות. כדאי לחזור על השאלות ביום אחר כדי לזכור אותן.</p>'}
     <div class="row" style="margin-top:2rem"><button class="btn" data-act="again">בוחן נוסף</button>${z.key !== 'review' ? `<a class="btn alt" href="#/topic/${z.key}/code">${M.math ? 'לתרגילים' : 'לתרגילי הקוד'}</a>` : topics.length ? `<a class="btn alt" href="#/topic/${topics[0]}">חזרה על ${bidi(M.short[topics[0]])}</a>` : '<a class="btn alt" href="#/">לעמוד הראשי</a>'}</div></div>`;
     return;
   }
@@ -304,7 +304,7 @@ function answer(i) {
   quiz.ans[quiz.i] = { id: q.id, pick: i, ok };
   S.q[q.id] = ok ? { s: !r || !r.s ? 1 : r.d === now ? r.s : 2, d: !r || !r.s || r.d !== now ? now : r.d } : { s: 0, d: now };
   if (quiz.ans.length === quiz.items.length) grade(quiz);
-  save(); drawQuiz($('#tab'));
+  save(); refreshHead(); drawQuiz($('#tab'));
   $('[data-act=next]').focus();
 }
 
@@ -371,7 +371,7 @@ async function runEx(id) {
 }
 function passEx(id) {
   const r = S.code[id] = S.code[id] || {}, now = today();
-  // הצצה בפתרון באותו יום מורידה ל-60%; פתרון חוזר ביום אחר מעלה ל-100%
+  // הצצה בפתרון באותו יום משנה רק את התגית, לא את האחוזים
   if (r.pass !== 'solo') r.pass = r.seen === now ? 'help' : 'solo';
   save(); refreshHead();
 }
