@@ -184,6 +184,9 @@ pre.out::before { content: 'פלט'; position: absolute; top: .375rem; left: 1.1
 .stepl:not(:empty) { margin-top: 1.25rem; } .stepl { padding-inline-start: 1.5rem; } .stepl li { padding: .375rem 0; } .stepl li::marker { font-weight: 700; }
 .stepl li > :first-child { margin-top: 0; } .stepl li > :last-child { margin-bottom: 0; } .stepl li + li { margin-top: .75rem; }
 .stepl td { padding-inline: .625rem; } .stepl td .katex { white-space: nowrap; }
+.rub:not(:empty) { margin-top: 1.5rem; } .rub h3 { margin-bottom: .75rem; } .rub ul { list-style: none; margin: .75rem 0 0; padding: 0; } .rub li { border-bottom: 1px solid var(--line); }
+.rub label { display: grid; grid-template-columns: 1.375rem 1fr auto; gap: .875rem; align-items: start; padding: .875rem 0; cursor: pointer; } .rub input { width: 1.375rem; height: 1.375rem; margin: .125rem 0 0; accent-color: var(--fill); } .rub label > span { min-width: 0; overflow-wrap: anywhere; } .rub small { display: block; margin-top: .25rem; } .rub label > .num { white-space: nowrap; color: var(--ink2); padding-top: .125rem; }
+.rubsum { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin-top: 1rem; } .rubsum b { font-size: 1.375rem; }
 .book { margin-top: 2.5rem; } .book h2 { font-size: 1.125rem; } .book dl { margin: 1rem 0 0; } .book dl div { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; padding: .5rem 0; border-top: 1px solid var(--line); } .book dt { flex: 0 0 14rem; } .book dd { margin: 0; display: flex; flex-wrap: wrap; flex: 1 1 14rem; } .book dd a { min-width: 2.75rem; padding: .375rem .25rem; text-align: center; }
 .cseg { width: fit-content; margin-bottom: 1.5rem; }
 

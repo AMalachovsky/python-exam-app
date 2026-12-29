@@ -75,14 +75,33 @@ function mathEx(c, i) {
   const r = S.code[c.id] || {};
   return `<details class="ex" data-ex="${c.id}" ${i === 0 ? 'open' : ''}><summary>${ico('left', 'ch')}${bidi(c.title)}<span class="tag">${LEVEL[c.level]}</span>${mathTag(r)}</summary>
   <div class="prose">${md(c.desc)}</div>
-  ${c.ans === null ? '<p class="dim small ex-note">שאלת הוכחה. כתבו פתרון מלא על דף, ואז פתחו את הפתרון והשוו שלב אחרי שלב.</p>' : `<form class="ans" data-ans="${c.id}"><label for="an-${c.id}">התשובה שלך</label><input id="an-${c.id}" data-ed="${c.id}" dir="ltr" value="${esc(r.draft || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="4/3, e^2, sqrt(3), pi/4"><button class="btn">בדיקה</button></form>`}
+  ${c.ans === null ? `<p class="dim small ex-note">שאלת הוכחה. ${c.rubric ? 'כתבו הוכחה מלאה על דף ובדקו אותה לפי המחוון. רק אחר כך פתחו את הפתרון.' : 'כתבו פתרון מלא על דף, ואז פתחו את הפתרון והשוו שלב אחרי שלב.'}</p>` : `<form class="ans" data-ans="${c.id}"><label for="an-${c.id}">התשובה שלך</label><input id="an-${c.id}" data-ed="${c.id}" dir="ltr" value="${esc(r.draft || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="4/3, e^2, sqrt(3), pi/4"><button class="btn">בדיקה</button></form>`}
   <div class="res" aria-live="polite"></div>
-  <div class="row"><button class="btn alt" data-hint="${c.id}">רמז</button><button class="btn alt" data-step="${c.id}">הצגת הפתרון, שלב ראשון</button></div>
-  <div class="hint"></div><ol class="stepl prose" aria-live="polite"></ol><div class="rate"></div></details>`;
+  <div class="row">${c.rubric ? `<button class="btn" data-rub="${c.id}" aria-expanded="false">בדיקה לפי מחוון</button>` : ''}<button class="btn alt" data-hint="${c.id}">רמז</button><button class="btn alt" data-step="${c.id}">הצגת הפתרון, שלב ראשון</button></div>
+  <div class="hint"></div><div class="rub"></div><ol class="stepl prose" aria-live="polite"></ol><div class="rate"></div></details>`;
 }
 /* הפניה לתרגילים המתאימים בחוברת של הקורס במודל: מספרים וקישורים בלבד */
 const mathBook = t => !M.book || !t.book ? '' : `<section class="book"><h2>עוד תרגול בחוברת של הקורס</h2>${!t.book.length ? '<p class="dim">בחוברת שבמודל עוד אין פרק על אינטגרלים. אפשר לתרגל בסעיפי האינטגרלים שבעמוד המבחנים.</p>' : `<p class="dim">אלה מספרי התרגילים בחוברת החכמה שמתאימים לנושא הזה. הקישורים נפתחים במודל, וצריך להיות מחוברים אליו.</p>
   <dl>${t.book.map(([k, ns]) => `<div><dt>${bidi(k)}</dt><dd>${ns.map(n => `<a class="num" href="${M.book}${n}" target="_blank" rel="noopener" aria-label="תרגיל ${n} בחוברת">${n}</a>`).join('')}</dd></div>`).join('')}</dl>`}</section>`;
+/* מחוון לבדיקה עצמית: הלומד מסמן מה באמת כתוב אצלו, והאתר מחבר נקודות. אין כאן בדיקה של ההוכחה עצמה */
+const rubOn = id => { const r = S.code[id]; return new Set(r && Array.isArray(r.rub) ? r.rub : []); };
+function rubSum(id) {
+  const on = rubOn(id), R = CS[id].rubric, n = R.reduce((s, x, i) => s + (on.has(i) ? x[0] : 0), 0);
+  return `<b class="num">${n} מתוך 10</b><span>${n === 10 ? 'כל הסעיפים מסומנים. עכשיו השוו לפתרון המלא.' : on.size ? 'השלימו בהוכחה את הסעיפים שלא סימנתם, ואז סמנו אותם.' : 'קראו שוב את מה שכתבתם, וסמנו רק מה שבאמת מופיע שם.'}</span>`;
+}
+function drawRub(id) {
+  const on = rubOn(id);
+  return `<h3>מחוון לבדיקה עצמית</h3><div class="note small">זו בדיקה עצמית פשוטה שיכולה לעזור לכם, אבל היא לא תחליף לבדיקה אמיתית של הוכחה. האתר לא רואה את מה שכתבתם. חלוקת הנקודות היא הערכה שלנו, ובמבחן היא יכולה להיות אחרת.</div>
+  <ul>${CS[id].rubric.map(([p, a, b], i) => `<li><label><input type="checkbox" data-rubi="${id}|${i}" ${on.has(i) ? 'checked' : ''}><span><span>${inline(a)}</span><small class="dim">${inline(b)}</small></span><span class="num small">${p === 1 ? 'נקודה' : p === 2 ? '2 נק\'' : p + ' נק\''}</span></label></li>`).join('')}</ul><p class="rubsum" aria-live="polite">${rubSum(id)}</p>`;
+}
+document.addEventListener('change', ev => {
+  const k = ev.target.dataset.rubi; if (!k) return;
+  const [id, i] = k.split('|'), r = S.code[id] = S.code[id] || {}, on = rubOn(id);
+  on[ev.target.checked ? 'add' : 'delete'](+i); r.rub = [...on].sort((a, b) => a - b);
+  // הוכחה שכל סעיפי המחוון שלה מסומנים נחשבת פתורה
+  if (CS[id].ans === null && on.size === CS[id].rubric.length && !r.pass) r.pass = 'solo';
+  save(); refreshHead(); $(`[data-ex="${id}"] .rubsum`).innerHTML = rubSum(id);
+});
 function checkAns(id) {
   const c = CS[id], el = $(`[data-ex="${id}"]`), box = $('.res', el), say = (k, h, t) => { box.innerHTML = `<div class="fb ${k}"><strong>${h}</strong>${t}</div>`; };
   const src = $('input', el).value.trim(); let v;
@@ -108,6 +127,7 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.hint) { const h = $(`[data-ex="${d.hint}"] .hint`); h.innerHTML = h.innerHTML ? '' : `<div class="note">${inline(CS[d.hint].hint)}</div>`; }
+  else if (d.rub) { const x = $(`[data-ex="${d.rub}"] .rub`), open = !x.innerHTML; x.innerHTML = open ? drawRub(d.rub) : ''; b.setAttribute('aria-expanded', open); b.textContent = open ? 'סגירת המחוון' : 'בדיקה לפי מחוון'; }
   else if (d.step) mathStep(d.step, b);
   else if (d.rate) { const [k, id] = d.rate.split('|'), r = S.code[id] = S.code[id] || {}; if (r.pass !== 'solo') r.pass = k; save(); refreshHead(); $(`[data-ex="${id}"] .rate`).innerHTML = `<p class="dim">${k === 'solo' ? 'סומן כנפתר.' : 'סומן. נסו להוכיח שוב מחר בלי לפתוח את הפתרון.'}</p>`; }
 });
